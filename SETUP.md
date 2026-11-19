@@ -105,6 +105,8 @@ rsync -avz jetson-hotspot:eye-in-hand/data/ ~/eye-in-hand-data/
 | `can-utils` (`candump`, `cansend`) | debug the arm's CAN bus | TODO |
 | `build-essential`, `cmake`, `python3-dev` | compile ruckig, pupil-apriltags, lgpio from source (no aarch64 wheels) | TODO |
 | sudoers rule for `bernie` allowing `/usr/sbin/ip link set can0 *` (or a boot-time unit that brings `can0` up at 1 Mbit/s) | bring up the CAN interface without full sudo: `ip link set can0 up type can bitrate 1000000` | TODO |
+| `sudo chmod -R a+rX /usr/local/zed` | the ZED SDK directory is not world-readable (found 2026-11-19: `ls /usr/local/zed` gives "Permission denied" for `bernie`), so `ZED_Explorer`, `ZED_Diagnostic` and pyzed cannot load `libsl_zed.so` as a normal user | TODO |
+| `sudo usermod -aG video bernie` (only if `id` does not list `video`) | `/dev/video*` are `root:video`; the GMSL2 cameras are opened through them | TODO |
 | `git` | present on JetPack by default; verify | TODO |
 
 Update the status column once the admin has done each item.

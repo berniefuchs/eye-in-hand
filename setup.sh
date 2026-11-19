@@ -98,6 +98,12 @@ ZED_DIR="${ZED_DIR:-/usr/local/zed}"
 if "$PY" -c 'import pyzed.sl' >/dev/null 2>&1; then
     echo "already installed: pyzed $("$PY" -c 'import pyzed.sl as sl; print(sl.Camera.get_sdk_version())' 2>/dev/null || echo '?')"
 else
+    if [ -d "$ZED_DIR" ] && ! [ -r "$ZED_DIR" ] ; then
+        echo "$ZED_DIR exists but is not readable by $(id -un) ($(ls -ld "$ZED_DIR" 2>/dev/null || echo 'mode unknown'))."
+        echo "The SDK tools and pyzed load libsl_zed.so from there, so nothing SDK-based works until the admin runs:"
+        echo "    sudo chmod -R a+rX /usr/local/zed"
+        die "ZED SDK directory not readable (see SETUP.md, 'Admin TODO')"
+    fi
     [ -f "$ZED_DIR/lib/libsl_zed.so" ] \
         || die "$ZED_DIR/lib/libsl_zed.so not found: the ZED SDK is not installed in $ZED_DIR (set ZED_DIR=... if it lives elsewhere)"
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/pyzed.XXXXXX")"
