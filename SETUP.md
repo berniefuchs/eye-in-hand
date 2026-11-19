@@ -13,7 +13,7 @@ Everything project-specific lives in `/home/bernie/eye-in-hand` (this repo) and
 | System Python | 3.12 (never modified; we use an isolated venv) |
 | ZED Link Duo driver | 1.4.4 (L4T 39.2.0 build) |
 | ZED SDK | 5.5.x, Python API installer at `/usr/local/zed/get_python_api.py` |
-| Cameras | ZED X Nano on the arm wrist (ours), larger club ZED on the second GMSL2 port |
+| Cameras | ZED X Nano, serial 97064762, on the arm wrist (ours); club ZED X, serial 41766967, on the other GMSL2 port |
 | Arm | i2rt YAM 6-DoF + gripper, USB-CAN adapter, `can0` at 1 Mbit/s |
 | ROS | ROS 2 Jazzy planned by the club; this project does not use ROS |
 

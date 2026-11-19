@@ -4,7 +4,7 @@
 camera:
   # ZED X Nano serial number (int). Leave null to make scripts list the
   # connected cameras and exit, then paste the right serial here.
-  serial: null            # TODO: fill in after the first run of scripts/camera_tag_test.py
+  serial: 97064762        # ZED X Nano on the wrist (club ZED X is 41766967)
   resolution: HD1200      # sl.RESOLUTION name: HD1200 | HD1080 | SVGA | ...
   fps: 30
   depth_mode: NONE        # sl.DEPTH_MODE name; NONE = rectified images only (tag tests)
