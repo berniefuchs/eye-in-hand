@@ -114,6 +114,37 @@ def check_device_access() -> list[str]:
     return problems
 
 
+def argus_daemon_age_s() -> float | None:
+    """Seconds since NVIDIA's nvargus-daemon (the GMSL2 capture service) started.
+
+    Returns None if it is not running. Opening a ZED X right after that daemon
+    restarted has wedged the capture pipeline on this Jetson (see SETUP.md), so
+    callers should wait until it is at least a minute old.
+    """
+    import os
+
+    try:
+        clk = os.sysconf("SC_CLK_TCK")
+        with open("/proc/uptime", encoding="ascii") as f:
+            uptime = float(f.read().split()[0])
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open(f"/proc/{pid}/comm", encoding="ascii") as f:
+                    if f.read().strip() != "nvargus-daemon":
+                        continue
+                with open(f"/proc/{pid}/stat", encoding="ascii") as f:
+                    fields = f.read().rsplit(")", 1)[1].split()
+                start_ticks = int(fields[19])  # field 22 of /proc/<pid>/stat
+                return uptime - start_ticks / clk
+            except (FileNotFoundError, ProcessLookupError, PermissionError, IndexError, ValueError):
+                continue
+    except OSError:
+        return None
+    return None
+
+
 def _to_bgr(data: np.ndarray) -> np.ndarray:
     """Convert a Mat.get_data() view into an owned (H, W, 3) BGR uint8 array."""
     import cv2

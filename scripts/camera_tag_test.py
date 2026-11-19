@@ -31,7 +31,7 @@ import numpy as np
 # Allow running as `python scripts/camera_tag_test.py` without installing eih.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from eih.camera import Frame, ZedCamera, check_device_access, list_cameras  # noqa: E402
+from eih.camera import Frame, ZedCamera, argus_daemon_age_s, check_device_access, list_cameras  # noqa: E402
 from eih.config import data_dir, load_config  # noqa: E402
 from eih.tags import TagDetection, TagDetector, draw_detections, to_gray  # noqa: E402
 
@@ -46,6 +46,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--config", default=None, help="YAML config (default: configs/default.yaml)")
     p.add_argument("--serial", type=int, default=None, help="camera serial (overrides config)")
     p.add_argument("--tag-size", type=float, default=None, help="tag size in metres (overrides config)")
+    p.add_argument("--quad-decimate", type=float, default=None, help="detector quad_decimate (overrides config)")
+    p.add_argument("--min-daemon-age", type=float, default=60.0, help="wait until nvargus-daemon is this old (s)")
     p.add_argument("--rerun", action="store_true", help="serve a rerun web viewer")
     p.add_argument("--save", type=int, default=0, metavar="N", help="save N annotated frames to data/")
     p.add_argument("--max-frames", type=int, default=0, help="stop after N frames (0 = until Ctrl-C)")
@@ -166,7 +168,10 @@ def main() -> int:
     if tag_size <= 0:
         print("[warn] tags.size_m is not set: tag IDs and pixel corners only, no 3D translation.")
 
+    if args.quad_decimate is not None:
+        tags_cfg = {**tags_cfg, "quad_decimate": args.quad_decimate}
     detector = TagDetector.from_config(tags_cfg)
+    print(f"[detector] family={tags_cfg.get('family')} quad_decimate={tags_cfg.get('quad_decimate')} nthreads={tags_cfg.get('nthreads')}")
     sink = RerunSink(rr_cfg.get("web_port", 9090), rr_cfg.get("grpc_port", 9876), rr_cfg.get("jpeg_quality", 80)) if args.rerun else None
     saver = FrameSaver(data_dir(cfg), args.save) if args.save > 0 else None
 
@@ -177,6 +182,15 @@ def main() -> int:
         stop = True
 
     signal.signal(signal.SIGINT, _on_sigint)
+
+    age = argus_daemon_age_s()
+    if age is None:
+        print("[error] nvargus-daemon is not running; the GMSL2 cameras cannot be opened.")
+        return 2
+    if age < args.min_daemon_age:
+        wait = args.min_daemon_age - age
+        print(f"[wait] nvargus-daemon restarted {age:.0f}s ago; waiting {wait:.0f}s before opening (see SETUP.md)")
+        time.sleep(wait)
 
     problems = check_device_access()
     if problems:
@@ -197,6 +211,8 @@ def main() -> int:
         assert cam.intrinsics is not None
         n_grab = 0
         n_fail = 0
+        image_ts: list[int] = []
+        latencies: list[float] = []
         t_start = time.perf_counter()
         while not stop:
             frame = cam.grab()
@@ -207,6 +223,8 @@ def main() -> int:
                 continue
             n_grab += 1
             dets, latency = detector.detect(to_gray(frame.image_bgr), cam.intrinsics, tag_size)
+            image_ts.append(frame.image_ts_ns)
+            latencies.append(latency)
 
             if args.print_every > 0 and frame.index % args.print_every == 0:
                 age_ms = (frame.host_ts_ns - frame.image_ts_ns) / 1e6
@@ -229,6 +247,14 @@ def main() -> int:
 
         elapsed = time.perf_counter() - t_start
         print(f"[{jetson_stamp()}] stopped: {n_grab} frames in {elapsed:.1f}s ({n_grab / max(elapsed, 1e-9):.1f} fps), {n_fail} failed grabs")
+        if len(image_ts) > 2:
+            dts = np.diff(np.asarray(image_ts, dtype=np.int64)) / 1e6
+            lat = np.asarray(latencies) * 1e3
+            print(
+                f"[stats] image-timestamp interval between processed frames: median {np.median(dts):.1f} ms, "
+                f"min {dts.min():.1f} ms, max {dts.max():.1f} ms; camera period at {cam.fps:g} fps = {1000 / cam.fps:.1f} ms"
+            )
+            print(f"[stats] detector latency: median {np.median(lat):.1f} ms, max {lat.max():.1f} ms")
 
     if saver is not None:
         saver.close()
