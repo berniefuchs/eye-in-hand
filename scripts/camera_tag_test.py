@@ -175,14 +175,6 @@ def main() -> int:
     sink = RerunSink(rr_cfg.get("web_port", 9090), rr_cfg.get("grpc_port", 9876), rr_cfg.get("jpeg_quality", 80)) if args.rerun else None
     saver = FrameSaver(data_dir(cfg), args.save) if args.save > 0 else None
 
-    stop = False
-
-    def _on_sigint(*_: object) -> None:
-        nonlocal stop
-        stop = True
-
-    signal.signal(signal.SIGINT, _on_sigint)
-
     age = argus_daemon_age_s()
     if age is None:
         print("[error] nvargus-daemon is not running; the GMSL2 cameras cannot be opened.")
@@ -198,6 +190,30 @@ def main() -> int:
         for msg in problems:
             print(f"  - {msg}")
         return 2
+
+    import os  # noqa: E402  (local: only needed for the hard exit below)
+
+    try:
+        _run_camera(args, cfg, cam_cfg, serial, tag_size, detector, sink, saver)
+    except RuntimeError as e:
+        # A failed sl.Camera.open() leaves an object whose deallocation segfaults at
+        # interpreter exit (pyzed 5.5). Report, flush and leave without running finalizers.
+        print(f"[error] {e}")
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(1)
+    return 0
+
+
+def _run_camera(args: argparse.Namespace, cfg: dict[str, Any], cam_cfg: dict[str, Any], serial: int,
+                tag_size: float, detector: TagDetector, sink: "RerunSink | None", saver: "FrameSaver | None") -> None:
+    stop = False
+
+    def _on_sigint(*_: object) -> None:
+        nonlocal stop
+        stop = True
+
+    signal.signal(signal.SIGINT, _on_sigint)
 
     print(f"[{jetson_stamp()}] opening ZED serial={serial} {cam_cfg.get('resolution', 'HD1200')}@{cam_cfg.get('fps', 30)}fps ...")
     with ZedCamera(
@@ -265,7 +281,6 @@ def main() -> int:
                 time.sleep(1.0)
         except KeyboardInterrupt:
             pass
-    return 0
 
 
 if __name__ == "__main__":
