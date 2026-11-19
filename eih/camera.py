@@ -127,6 +127,10 @@ def _to_bgr(data: np.ndarray) -> np.ndarray:
     raise ValueError(f"unexpected image shape {data.shape}")
 
 
+# sl.Camera objects whose open() failed; kept referenced so they are never closed/freed.
+_FAILED_CAMERAS: list[Any] = []
+
+
 class ZedCamera:
     """Thin wrapper around one ZED camera, images only (no depth, no tracking).
 
@@ -180,6 +184,9 @@ class ZedCamera:
         cam = sl.Camera()
         err = cam.open(init)
         if err != sl.ERROR_CODE.SUCCESS:
+            # Observed with pyzed 5.5 on Jetson (2026-11-19): close() or deallocation of a
+            # Camera whose open() failed segfaults. Keep the object referenced, never close it.
+            _FAILED_CAMERAS.append(cam)
             raise RuntimeError(f"ZED open failed (serial={self.serial_requested}): {err}")
         self._cam = cam
         self._runtime = sl.RuntimeParameters(enable_depth=False)
