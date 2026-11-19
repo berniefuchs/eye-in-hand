@@ -101,12 +101,12 @@ rsync -avz jetson-hotspot:eye-in-hand/data/ ~/eye-in-hand-data/
 
 | Item | Why | Status |
 |---|---|---|
-| `tmux` | keep sessions alive over the hotspot | TODO |
-| `can-utils` (`candump`, `cansend`) | debug the arm's CAN bus | TODO |
-| `build-essential`, `cmake`, `python3-dev` | compile ruckig, pupil-apriltags, lgpio from source (no aarch64 wheels) | TODO |
+| `tmux` | keep sessions alive over the hotspot | DONE 2026-11-19 |
+| `can-utils` (`candump`, `cansend`) | debug the arm's CAN bus | DONE 2026-11-19 |
+| `build-essential`, `cmake`, `python3-dev` | compile ruckig, pupil-apriltags, lgpio from source (no aarch64 wheels) | present (checked by setup.sh) |
 | sudoers rule for `bernie` allowing `/usr/sbin/ip link set can0 *` (or a boot-time unit that brings `can0` up at 1 Mbit/s) | bring up the CAN interface without full sudo: `ip link set can0 up type can bitrate 1000000` | TODO |
 | `sudo usermod -aG zed bernie` | `/usr/local/zed` is `drwxrwx--- rover:zed`, so only the `zed` group can load `libsl_zed.so`. | DONE 2026-11-19 |
-| `sudo usermod -aG imu bernie` | the ZED Link driver's udev rule (`/etc/udev/rules.d/99-imu.rules`: `SUBSYSTEM=="bmi_spsc", GROUP="imu", MODE="0660"`) makes the camera IMU nodes `/dev/spsc_bmi0/1` `root:imu`. Without the group, `Camera.open()` logs `Cannot open device /dev/spsc_bmi0: Permission denied` and fails with `CAMERA MOTION SENSORS NOT DETECTED`, even with `sensors_required=False`. Log out and back in afterwards. | TODO |
+| `sudo usermod -aG imu bernie` (DONE 2026-11-19) | the ZED Link driver's udev rule (`/etc/udev/rules.d/99-imu.rules`: `SUBSYSTEM=="bmi_spsc", GROUP="imu", MODE="0660"`) makes the camera IMU nodes `/dev/spsc_bmi0/1` `root:imu`. Without the group, `Camera.open()` logs `Cannot open device /dev/spsc_bmi0: Permission denied` and fails with `CAMERA MOTION SENSORS NOT DETECTED`, even with `sensors_required=False`. Log out and back in afterwards. | TODO |
 | `git` | present on JetPack by default; verify | TODO |
 
 Update the status column once the admin has done each item.
@@ -121,3 +121,36 @@ Update the status column once the admin has done each item.
 - The ZED X Nano's supported resolutions were not confirmed from the docs.
   `configs/default.yaml` asks for HD1200 at 30 fps; the test script prints the
   resolution and fps the SDK actually opened.
+
+## GMSL2 capture instability (found 2026-11-19)
+
+Observed chain on this board (ZED Link Duo driver 1.4.4, ZED SDK 5.5, L4T 39.2.1):
+
+1. `Camera.open()` sometimes sees a capture error ("stream reported capture
+   failure", "Corrupted frames were detected").
+2. The SDK then restarts the GMSL camera; that restart stops and starts
+   `nvargus-daemon` (visible in `journalctl -u nvargus-daemon`).
+3. The kernel's camera coprocessor can then wedge: `release channel IVC failed,
+   reboot RTCPU to recover`, `RTCPU is in a bad state`, Argus `isp capture
+   setup ioctl failed: 5`. Once (16:52) `nvargus-daemon` segfaulted and the
+   whole board crashed a few minutes later.
+
+Stereolabs' release notes for **ZED SDK 5.6** (2026-11-16) name both symptoms:
+"Fixed GMSL cameras restarting after a single correctable capture error with
+JetPack 7.1 and newer, which usually also restarted the Argus daemon" and
+"Fixed the Argus daemon sometimes crashing when the SDK restarted a GMSL camera".
+**ZED Link driver 1.5.0** (2026-11-16, build `L4T39.2.0`, the tag Stereolabs
+uses for JetPack 7.2 and 7.2.1) adds "Integrated NVIDIA kernel patches to resolve
+potential kernel crashes" and "Fixed an intermittent camera detection failure on
+ZED Link Duo and Quad". Upgrading both is the fix; it is a system-level change on
+the shared Jetson (driver .deb is on apt hold; SDK is a `.run` installer).
+
+Until then: one `open()` at a time, never kill a process while it is opening,
+check `ps -o etimes -C nvargus-daemon` is older than a minute before opening,
+and if an open fails wait for the daemon rather than retrying. A clean boot
+opened both cameras on the first try. Crash reports land in `/var/crash`
+(root-only); enabling a persistent journal (`sudo mkdir -p /var/log/journal`)
+keeps kernel logs across a crash.
+
+Sensor modes reported by Argus for the ZED X Nano: 1920x1200 @ 60, 960x600 @ 120,
+1920x1080 @ 60 (so HD1200 @ 60 fps is available if needed).
