@@ -75,10 +75,15 @@ python scripts/camera_tag_test.py       # lists cameras; put the Nano serial in 
    aarch64: ruckig for i2rt, pupil-apriltags, lgpio);
 4. clones i2rt to `~/i2rt` if missing and installs it and this repo editable
    (`uv pip install -e ~/i2rt -e .`);
-5. installs pyzed by running a copy of `/usr/local/zed/get_python_api.py` with
-   the venv's Python from a scratch directory (the installer pip-installs the
-   downloaded wheel into the interpreter that runs it; a fallback installs the
-   wheel directly and deletes it);
+5. installs pyzed. Preferred route: run a copy of
+   `/usr/local/zed/get_python_api.py` with the venv's Python from a scratch
+   directory (the installer pip-installs the downloaded wheel into the
+   interpreter that runs it). On the HURC Jetson that script is not present,
+   so the fallback reads the SDK version from `/usr/local/zed/include` and
+   downloads the wheel the installer would have fetched:
+   `https://download.stereolabs.com/zedsdk/5.5/whl/linux_aarch64/pyzed-5.5-cp312-cp312-linux_aarch64.whl`
+   (a thin Cython wrapper that loads `libsl_zed.so` from `/usr/local/zed/lib`).
+   Override with `ZED_SDK_VERSION=5.5 ./setup.sh` if version detection fails;
 6. re-applies the pins (i2rt pins `numpy==2.2.6`);
 7. runs a smoke test importing pyzed.sl, i2rt, mujoco, numpy, cv2,
    pupil_apriltags and printing their versions.

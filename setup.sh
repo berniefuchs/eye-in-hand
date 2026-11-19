@@ -7,7 +7,7 @@
 #   2. venv               -> ./.venv  (isolated, python 3.12, seeded with pip)
 #   3. build-deps check   -> gcc, cmake, Python.h (ask the admin if missing)
 #   4. eih + i2rt         -> uv pip install -e ~/i2rt -e .
-#   5. pyzed              -> /usr/local/zed/get_python_api.py run with the venv python
+#   5. pyzed              -> SDK installer script, or direct wheel download if the script is missing
 #   6. re-apply pins      -> uv pip install again so numpy==2.2.6 (i2rt) wins
 #   7. smoke test         -> import pyzed.sl, i2rt, mujoco, numpy, cv2, pupil_apriltags
 #
@@ -94,31 +94,64 @@ fi
 
 # ---------------------------------------------------------------- 5. pyzed
 log "pyzed (ZED SDK Python API)"
+ZED_DIR="${ZED_DIR:-/usr/local/zed}"
 if "$PY" -c 'import pyzed.sl' >/dev/null 2>&1; then
     echo "already installed: pyzed $("$PY" -c 'import pyzed.sl as sl; print(sl.Camera.get_sdk_version())' 2>/dev/null || echo '?')"
 else
-    [ -f "$ZED_API_SCRIPT" ] || die "$ZED_API_SCRIPT not found: is the ZED SDK installed?"
-    # The installer downloads a wheel next to itself / into the cwd and pip-installs it into
-    # the interpreter that runs it. /usr/local/zed is not writable for us, so run a copy of
-    # the script from a scratch directory with the venv's python.
+    [ -f "$ZED_DIR/lib/libsl_zed.so" ] \
+        || die "$ZED_DIR/lib/libsl_zed.so not found: the ZED SDK is not installed in $ZED_DIR (set ZED_DIR=... if it lives elsewhere)"
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/pyzed.XXXXXX")"
-    cp "$ZED_API_SCRIPT" "$tmp/get_python_api.py"
-    set +e
-    ( cd "$tmp" && "$PY" get_python_api.py )
-    rc=$?
-    set -e
+    if [ -f "$ZED_API_SCRIPT" ]; then
+        # Preferred: the SDK's own installer. It downloads a wheel next to itself / into the cwd
+        # and pip-installs it into the interpreter that runs it. $ZED_DIR is not writable for
+        # us, so run a copy from a scratch directory with the venv's python.
+        cp "$ZED_API_SCRIPT" "$tmp/get_python_api.py"
+        set +e
+        ( cd "$tmp" && "$PY" get_python_api.py )
+        rc=$?
+        set -e
+        [ $rc -eq 0 ] || warn "get_python_api.py exited with $rc"
+    else
+        # Fallback (observed on the HURC Jetson, SDK 5.5: the script is not shipped/installed):
+        # fetch the wheel the installer would have fetched. The wheel is a thin Cython wrapper
+        # that loads libsl_zed.so from $ZED_DIR/lib via its rpath, so it needs only the SDK.
+        # URL pattern (checked 2026-11-18): https://download.stereolabs.com/zedsdk/<M.m>/whl/<plat>/pyzed-<M.m>-cp3XX-cp3XX-<plat>.whl
+        warn "$ZED_API_SCRIPT not found; downloading the pyzed wheel directly"
+        ver="${ZED_SDK_VERSION:-}"
+        if [ -z "$ver" ]; then
+            maj="$(grep -rhoE 'define[[:space:]]+ZED_SDK_MAJOR_VERSION[[:space:]]+[0-9]+' "$ZED_DIR/include" 2>/dev/null | head -n1 | grep -oE '[0-9]+$' || true)"
+            min="$(grep -rhoE 'define[[:space:]]+ZED_SDK_MINOR_VERSION[[:space:]]+[0-9]+' "$ZED_DIR/include" 2>/dev/null | head -n1 | grep -oE '[0-9]+$' || true)"
+            [ -n "$maj" ] && [ -n "$min" ] && ver="$maj.$min"
+        fi
+        [ -n "$ver" ] || die "could not read the SDK version from $ZED_DIR/include; re-run with ZED_SDK_VERSION=5.5 ./setup.sh"
+        case "$(uname -m)" in
+            aarch64) plat="linux_aarch64" ;;
+            x86_64)  plat="linux_x86_64" ;;
+            *) die "unsupported architecture $(uname -m)" ;;
+        esac
+        pytag="$("$PY" -c 'import sys; print(f"cp{sys.version_info[0]}{sys.version_info[1]}")')"
+        whl_name="pyzed-$ver-$pytag-$pytag-$plat.whl"
+        url="https://download.stereolabs.com/zedsdk/$ver/whl/$plat/$whl_name"
+        echo "SDK version $ver, $plat, $pytag -> $url"
+        if ! curl -fL --progress-bar --retry 3 -o "$tmp/$whl_name" "$url"; then
+            rm -rf "$tmp"
+            die "download failed: $url (check the SDK version with: grep -rE 'ZED_SDK_(MAJOR|MINOR|PATCH)_VERSION' $ZED_DIR/include/sl/*.hpp)"
+        fi
+    fi
     if ! "$PY" -c 'import pyzed.sl' >/dev/null 2>&1; then
         whl="$(ls "$tmp"/pyzed-*.whl 2>/dev/null | head -n 1 || true)"
         if [ -n "$whl" ]; then
-            echo "installer exited with $rc; installing the downloaded wheel: $(basename "$whl")"
-            "$PY" -m pip install --ignore-installed "$whl"
+            echo "installing $(basename "$whl") into the venv"
+            uv pip install --python "$PY" "$whl"
         else
             rm -rf "$tmp"
-            die "get_python_api.py failed (exit $rc) and left no wheel; paste the output above into the WSL session"
+            die "no pyzed wheel available; paste the output above into the WSL session"
         fi
     fi
     rm -rf "$tmp"
     find "$REPO_ROOT" -maxdepth 1 -name 'pyzed-*.whl' -delete
+    "$PY" -c 'import pyzed.sl as sl; print("pyzed OK, SDK", sl.Camera.get_sdk_version())' \
+        || die "pyzed installed but 'import pyzed.sl' fails (library load problem?); paste the error into the WSL session"
 fi
 
 # ---------------------------------------------------------------- 6. re-apply pins
