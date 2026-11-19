@@ -145,6 +145,17 @@ potential kernel crashes" and "Fixed an intermittent camera detection failure on
 ZED Link Duo and Quad". Upgrading both is the fix; it is a system-level change on
 the shared Jetson (driver .deb is on apt hold; SDK is a `.run` installer).
 
+Second incident the same day (17:27, no daemon restart involved): during
+`open()` the camera coprocessor firmware itself panicked
+(`[RCE] ... WatchdogCallbackTaskOutOfBounds "cap-ctrl-ivc-0"`, `RCE WATCHDOG
+FAILURE: HALTING`, `Camera RTCPU gone bad! restoring it immediately`). The
+kernel had logged no RTCPU/IVC fault at all during the two successful opens
+after the clean boot; faults began with the first wedge at 17:10 and the RTCPU
+never fully recovered (`ivc channel driver missing` after every restore).
+**Rule: after any RTCPU/IVC fault in `journalctl -k`, reboot the Jetson before
+opening a camera again.** Check with:
+`journalctl -k -b --no-pager | grep -ciE "IVC .*failed|RTCPU|RCE WATCHDOG"` (0 = clean).
+
 Until then: one `open()` at a time, never kill a process while it is opening,
 check `ps -o etimes -C nvargus-daemon` is older than a minute before opening,
 and if an open fails wait for the daemon rather than retrying. A clean boot
