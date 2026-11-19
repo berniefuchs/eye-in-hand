@@ -1,0 +1,208 @@
+"""ZED camera access through pyzed: left image, image timestamp, intrinsics.
+
+pyzed (ZED SDK 5.5 Python API) only exists on the Jetson, so it is imported
+inside the functions that need it. Nothing here touches the arm.
+
+API notes (ZED SDK 5.x Python docs, checked 2026-11-18):
+  * InitParameters.set_from_serial_number(int) selects a camera by serial.
+  * DEPTH_MODE.NONE and RuntimeParameters(enable_depth=False) give rectified
+    images only, which is all the tag tests need.
+  * get_camera_information().camera_configuration.calibration_parameters
+    holds the intrinsics of the *rectified* images (left_cam.fx/fy/cx/cy).
+  * get_timestamp(TIME_REFERENCE.IMAGE) is the UNIX-ns timestamp of the last
+    grabbed image.
+  * Mat.get_data() for VIEW.LEFT is a (H, W, 4) uint8 BGRA array. The docs do
+    not state the channel order verbatim; `_to_bgr` checks the channel count
+    and the first run should sanity-check colours in the saved frames.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class Intrinsics:
+    """Pinhole intrinsics of the rectified left image (pixels)."""
+
+    fx: float
+    fy: float
+    cx: float
+    cy: float
+    width: int
+    height: int
+    disto: tuple[float, ...] = ()
+
+    @property
+    def camera_params(self) -> tuple[float, float, float, float]:
+        """(fx, fy, cx, cy) in the order pupil-apriltags expects."""
+        return (self.fx, self.fy, self.cx, self.cy)
+
+    @property
+    def K(self) -> np.ndarray:
+        return np.array(
+            [[self.fx, 0.0, self.cx], [0.0, self.fy, self.cy], [0.0, 0.0, 1.0]], dtype=float
+        )
+
+
+@dataclass
+class Frame:
+    """One grabbed left image with its timestamps."""
+
+    image_bgr: np.ndarray
+    """(H, W, 3) uint8, BGR."""
+    image_ts_ns: int
+    """ZED image timestamp (UNIX nanoseconds, as reported by the SDK)."""
+    host_ts_ns: int
+    """Jetson wall clock (time.time_ns()) right after grab() returned."""
+    index: int
+
+
+def list_cameras() -> list[dict[str, Any]]:
+    """Return the connected ZED cameras as plain dicts (serial, model, ...)."""
+    import pyzed.sl as sl
+
+    out: list[dict[str, Any]] = []
+    for dev in sl.Camera.get_device_list():
+        out.append(
+            {
+                "id": int(dev.id),
+                "serial": int(dev.serial_number),
+                "model": str(dev.camera_model),
+                "state": str(dev.camera_state),
+                "input_type": str(dev.input_type),
+                "path": str(dev.path),
+            }
+        )
+    return out
+
+
+def _to_bgr(data: np.ndarray) -> np.ndarray:
+    """Convert a Mat.get_data() view into an owned (H, W, 3) BGR uint8 array."""
+    import cv2
+
+    if data.ndim == 3 and data.shape[2] == 4:
+        return cv2.cvtColor(data, cv2.COLOR_BGRA2BGR)
+    if data.ndim == 3 and data.shape[2] == 3:
+        return np.ascontiguousarray(data.copy())
+    if data.ndim == 2:
+        return cv2.cvtColor(data, cv2.COLOR_GRAY2BGR)
+    raise ValueError(f"unexpected image shape {data.shape}")
+
+
+class ZedCamera:
+    """Thin wrapper around one ZED camera, images only (no depth, no tracking).
+
+    Usage::
+
+        with ZedCamera(serial=12345, resolution="HD1200", fps=30) as cam:
+            print(cam.intrinsics)
+            frame = cam.grab()
+    """
+
+    def __init__(
+        self,
+        serial: int | None,
+        resolution: str = "HD1200",
+        fps: int = 30,
+        depth_mode: str = "NONE",
+        sdk_verbose: bool = False,
+    ) -> None:
+        self.serial_requested = serial
+        self.resolution_name = resolution
+        self.fps_requested = fps
+        self.depth_mode_name = depth_mode
+        self.sdk_verbose = sdk_verbose
+
+        self._sl: Any = None
+        self._cam: Any = None
+        self._runtime: Any = None
+        self._mat: Any = None
+        self._index = 0
+
+        self.intrinsics: Intrinsics | None = None
+        self.serial: int | None = None
+        self.model: str = ""
+        self.fps: float = 0.0
+
+    # -- lifecycle -----------------------------------------------------------
+
+    def open(self) -> "ZedCamera":
+        import pyzed.sl as sl
+
+        self._sl = sl
+        init = sl.InitParameters()
+        init.camera_resolution = getattr(sl.RESOLUTION, self.resolution_name)
+        init.camera_fps = int(self.fps_requested)
+        init.depth_mode = getattr(sl.DEPTH_MODE, self.depth_mode_name)
+        init.coordinate_units = sl.UNIT.METER
+        init.sdk_verbose = 1 if self.sdk_verbose else 0
+        if self.serial_requested is not None:
+            init.set_from_serial_number(int(self.serial_requested))
+
+        cam = sl.Camera()
+        err = cam.open(init)
+        if err != sl.ERROR_CODE.SUCCESS:
+            raise RuntimeError(f"ZED open failed (serial={self.serial_requested}): {err}")
+        self._cam = cam
+        self._runtime = sl.RuntimeParameters(enable_depth=False)
+        self._mat = sl.Mat()
+
+        info = cam.get_camera_information()
+        cfg = info.camera_configuration
+        left = cfg.calibration_parameters.left_cam
+        self.intrinsics = Intrinsics(
+            fx=float(left.fx),
+            fy=float(left.fy),
+            cx=float(left.cx),
+            cy=float(left.cy),
+            width=int(cfg.resolution.width),
+            height=int(cfg.resolution.height),
+            disto=tuple(float(x) for x in left.disto),
+        )
+        self.serial = int(info.serial_number)
+        self.model = str(info.camera_model)
+        self.fps = float(cfg.fps)
+        return self
+
+    def close(self) -> None:
+        if self._cam is not None:
+            self._cam.close()
+            self._cam = None
+
+    def __enter__(self) -> "ZedCamera":
+        return self.open()
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    # -- grabbing ------------------------------------------------------------
+
+    def grab(self) -> Frame | None:
+        """Grab the next left image. Returns None if the SDK reported no frame."""
+        if self._cam is None:
+            raise RuntimeError("camera is not open")
+        sl = self._sl
+        err = self._cam.grab(self._runtime)
+        host_ts_ns = time.time_ns()
+        if err != sl.ERROR_CODE.SUCCESS:
+            return None
+        self._cam.retrieve_image(self._mat, sl.VIEW.LEFT)
+        image_ts_ns = int(self._cam.get_timestamp(sl.TIME_REFERENCE.IMAGE).get_nanoseconds())
+        image = _to_bgr(self._mat.get_data())
+        frame = Frame(image_bgr=image, image_ts_ns=image_ts_ns, host_ts_ns=host_ts_ns, index=self._index)
+        self._index += 1
+        return frame
+
+    def describe(self) -> str:
+        i = self.intrinsics
+        intr = (
+            f"{i.width}x{i.height} fx={i.fx:.1f} fy={i.fy:.1f} cx={i.cx:.1f} cy={i.cy:.1f}"
+            if i is not None
+            else "n/a"
+        )
+        return f"ZED {self.model} serial={self.serial} fps={self.fps:g} left intrinsics: {intr}"

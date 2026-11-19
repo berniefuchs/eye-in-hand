@@ -221,3 +221,14 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- eye-in-hand project additions ---
+.venv/
+data/*
+!data/.gitkeep
+*.svo
+*.svo2
+*.whl
+*.rrd
+__pycache__/
+.ipynb_checkpoints/

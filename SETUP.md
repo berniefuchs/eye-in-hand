@@ -1,0 +1,116 @@
+# Jetson setup for the eye-in-hand project
+
+Everything project-specific lives in `/home/bernie/eye-in-hand` (this repo) and
+`/home/bernie/i2rt` on the Jetson. No sudo is needed or used.
+
+## Jetson software (installed by the club admin, do not change)
+
+| Component | Version |
+|---|---|
+| Board | Jetson Orin Nano 8GB Developer Kit (shared, HURC) |
+| JetPack | 7.2.1 = Jetson Linux (L4T) 39.2.1, Ubuntu 24.04 |
+| CUDA | 13.2.2 |
+| System Python | 3.12 (never modified; we use an isolated venv) |
+| ZED Link Duo driver | 1.4.4 (L4T 39.2.0 build) |
+| ZED SDK | 5.5.x, Python API installer at `/usr/local/zed/get_python_api.py` |
+| Cameras | ZED X Nano on the arm wrist (ours), larger club ZED on the second GMSL2 port |
+| Arm | i2rt YAM 6-DoF + gripper, USB-CAN adapter, `can0` at 1 Mbit/s |
+| ROS | ROS 2 Jazzy planned by the club; this project does not use ROS |
+
+`nvidia-l4t-*` and `stereolabs-*` packages are on apt hold.
+**Never run or suggest `apt upgrade`** on this machine; it would break the
+L4T / ZED driver pairing for everyone.
+
+## Connecting
+
+| SSH host | Network | Notes |
+|---|---|---|
+| `jetson-hotspot` | phone hotspot | primary; `ForwardAgent yes` so no GitHub key is stored on the Jetson |
+| `jetson-usb` | USB device network, `192.168.55.1` | backup, unreliable |
+
+eduroam does not work: it blocks device-to-device connections, so the laptop
+cannot reach the Jetson on it.
+
+Typical session: VS Code Remote-SSH to `jetson-hotspot`, then work in `tmux`
+so long-running scripts survive a dropped hotspot connection.
+
+Rerun web viewer (see `scripts/camera_tag_test.py --rerun`) needs two ports
+forwarded, the HTTP viewer and the gRPC data server:
+
+```bash
+ssh -L 9090:localhost:9090 -L 9876:localhost:9876 jetson-hotspot
+```
+
+Then open the URL the script prints (it includes the gRPC address as a query
+parameter).
+
+## Isolation rules
+
+- Everything of ours is in `~/eye-in-hand` and `~/i2rt`.
+- Python runs from `~/eye-in-hand/.venv` (uv, Python 3.12, **no**
+  `--system-site-packages`). pyzed is installed into that venv from the SDK
+  installer script. Nothing is `pip install`ed into system Python.
+- We do not touch `/opt/ros`, `/usr/local/zed`, system Python, or the club's
+  home directories and repos.
+- The arm moves only when someone is at the bench who can cut its power.
+  The scripts in this first batch never command the arm.
+
+## Setting up (first time, and after a reflash)
+
+```bash
+# on the Jetson
+git clone git@github.com:berniefuchs/eye-in-hand.git ~/eye-in-hand   # agent forwarding
+cd ~/eye-in-hand
+./setup.sh
+source .venv/bin/activate
+python scripts/camera_tag_test.py       # lists cameras; put the Nano serial in configs/default.yaml
+```
+
+`setup.sh` is idempotent: re-run it any time. It
+
+1. installs `uv` into `~/.local/bin` if missing;
+2. creates `.venv` with `uv venv --python 3.12 --seed`;
+3. checks for `gcc`, `cmake` and `Python.h` and stops with an "ask the admin"
+   message if they are missing (several dependencies compile from source on
+   aarch64: ruckig for i2rt, pupil-apriltags, lgpio);
+4. clones i2rt to `~/i2rt` if missing and installs it and this repo editable
+   (`uv pip install -e ~/i2rt -e .`);
+5. installs pyzed by running a copy of `/usr/local/zed/get_python_api.py` with
+   the venv's Python from a scratch directory (the installer pip-installs the
+   downloaded wheel into the interpreter that runs it; a fallback installs the
+   wheel directly and deletes it);
+6. re-applies the pins (i2rt pins `numpy==2.2.6`);
+7. runs a smoke test importing pyzed.sl, i2rt, mujoco, numpy, cv2,
+   pupil_apriltags and printing their versions.
+
+After a reflash, the admin first reinstalls JetPack, the ZED Link Duo driver,
+the ZED SDK and the items in the table below; then the steps above rebuild
+everything of ours from the repo. Data under `data/` is not in git: copy it to
+the laptop regularly with
+
+```bash
+rsync -avz jetson-hotspot:eye-in-hand/data/ ~/eye-in-hand-data/
+```
+
+## Admin TODO (system-wide, needs sudo)
+
+| Item | Why | Status |
+|---|---|---|
+| `tmux` | keep sessions alive over the hotspot | TODO |
+| `can-utils` (`candump`, `cansend`) | debug the arm's CAN bus | TODO |
+| `build-essential`, `cmake`, `python3-dev` | compile ruckig, pupil-apriltags, lgpio from source (no aarch64 wheels) | TODO |
+| sudoers rule for `bernie` allowing `/usr/sbin/ip link set can0 *` (or a boot-time unit that brings `can0` up at 1 Mbit/s) | bring up the CAN interface without full sudo: `ip link set can0 up type can bitrate 1000000` | TODO |
+| `git` | present on JetPack by default; verify | TODO |
+
+Update the status column once the admin has done each item.
+
+## Known risks
+
+- i2rt's `pyproject.toml` (main, Nov 2026) pins `numpy==2.2.6` and requires
+  `ruckig>=0.19.4`, `rerun-sdk>=0.32.2`, `mujoco>=3.3.5`, `python-can==4.5.0`
+  and more. On aarch64 it also pulls `rpi-lgpio` (Raspberry Pi GPIO) through a
+  platform marker; it should compile but is never imported here.
+- pupil-apriltags 1.0.4.post11 ships no aarch64 wheel and builds from source.
+- The ZED X Nano's supported resolutions were not confirmed from the docs.
+  `configs/default.yaml` asks for HD1200 at 30 fps; the test script prints the
+  resolution and fps the SDK actually opened.

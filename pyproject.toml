@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "eih"
+version = "0.1.0"
+description = "Active eye-in-hand AprilTag target localization (MIT 2.165 term project)"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Bernhard Fuchs" }]
+dependencies = [
+    # numpy is pinned by i2rt (numpy==2.2.6); keep this looser than that pin.
+    "numpy>=2.0",
+    "scipy>=1.13",
+    "opencv-python-headless>=4.10",
+    "pupil-apriltags>=1.0.4",
+    "pyyaml>=6.0",
+    "rerun-sdk>=0.32",
+]
+# pyzed (ZED SDK Python API) and i2rt (YAM arm) are installed by setup.sh,
+# not resolved from PyPI. See SETUP.md.
+
+[tool.hatch.build.targets.wheel]
+packages = ["eih"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

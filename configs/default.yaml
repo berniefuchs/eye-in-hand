@@ -1,0 +1,30 @@
+# Default configuration for the eye-in-hand project.
+# All lengths are in metres, all angles in radians unless stated otherwise.
+
+camera:
+  # ZED X Nano serial number (int). Leave null to make scripts list the
+  # connected cameras and exit, then paste the right serial here.
+  serial: null            # TODO: fill in after the first run of scripts/camera_tag_test.py
+  resolution: HD1200      # sl.RESOLUTION name: HD1200 | HD1080 | SVGA | ...
+  fps: 30
+  depth_mode: NONE        # sl.DEPTH_MODE name; NONE = rectified images only (tag tests)
+  sdk_verbose: false
+
+tags:
+  family: tag36h11
+  # Edge length of the tag's outer black square, in metres. pupil-apriltags
+  # (AprilTag 3) scales the pose estimate with this value.
+  size_m: 0.0             # TODO: measure the printed tag; 0.0 disables pose estimation
+  nthreads: 4
+  quad_decimate: 1.0      # 1.0 = full-resolution quad detection (slower, more accurate)
+  quad_sigma: 0.0
+  refine_edges: true
+  decode_sharpening: 0.25
+
+rerun:
+  web_port: 9090          # forward over SSH: ssh -L 9090:localhost:9090 -L 9876:localhost:9876 jetson-hotspot
+  grpc_port: 9876
+  jpeg_quality: 80
+
+logging:
+  data_dir: data          # gitignored; rsync'd back to the laptop
