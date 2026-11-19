@@ -31,7 +31,7 @@ import numpy as np
 # Allow running as `python scripts/camera_tag_test.py` without installing eih.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from eih.camera import Frame, ZedCamera, list_cameras  # noqa: E402
+from eih.camera import Frame, ZedCamera, check_device_access, list_cameras  # noqa: E402
 from eih.config import data_dir, load_config  # noqa: E402
 from eih.tags import TagDetection, TagDetector, draw_detections, to_gray  # noqa: E402
 
@@ -177,6 +177,13 @@ def main() -> int:
         stop = True
 
     signal.signal(signal.SIGINT, _on_sigint)
+
+    problems = check_device_access()
+    if problems:
+        print("[error] device access problems; the SDK cannot open the camera until these are fixed:")
+        for msg in problems:
+            print(f"  - {msg}")
+        return 2
 
     print(f"[{jetson_stamp()}] opening ZED serial={serial} {cam_cfg.get('resolution', 'HD1200')}@{cam_cfg.get('fps', 30)}fps ...")
     with ZedCamera(

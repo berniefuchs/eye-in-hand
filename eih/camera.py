@@ -81,6 +81,39 @@ def list_cameras() -> list[dict[str, Any]]:
     return out
 
 
+def check_device_access() -> list[str]:
+    """Return human-readable problems with the device nodes the SDK needs (GMSL2 Jetson).
+
+    The ZED X cameras need read/write access to /dev/video* (image stream) and
+    /dev/spsc_bmi* (IMU; udev rule puts them in group "imu"). Without the IMU
+    nodes the SDK fails with CAMERA MOTION SENSORS NOT DETECTED.
+    """
+    import glob
+    import grp
+    import os
+    import stat
+
+    problems: list[str] = []
+    for pattern in ("/dev/video*", "/dev/spsc_bmi*"):
+        nodes = sorted(glob.glob(pattern))
+        if not nodes:
+            problems.append(f"no {pattern} device nodes found (driver/capture card not up?)")
+            continue
+        for node in nodes:
+            if os.access(node, os.R_OK | os.W_OK):
+                continue
+            st = os.stat(node)
+            try:
+                group = grp.getgrgid(st.st_gid).gr_name
+            except KeyError:
+                group = str(st.st_gid)
+            problems.append(
+                f"{node} is not read/writable (mode {stat.filemode(st.st_mode)}, group {group}); "
+                f"ask the admin for: sudo usermod -aG {group} $USER, then log in again"
+            )
+    return problems
+
+
 def _to_bgr(data: np.ndarray) -> np.ndarray:
     """Convert a Mat.get_data() view into an owned (H, W, 3) BGR uint8 array."""
     import cv2
