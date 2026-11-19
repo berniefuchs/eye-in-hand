@@ -26,11 +26,14 @@ in `paper/`.
 
 ## Workflow (important)
 
-- Claude Code runs **only in WSL on the laptop**, never on the Jetson. Files are
-  edited here, pushed to GitHub, then Bernhard pulls on the Jetson
-  (VS Code Remote-SSH, host `jetson-hotspot`), runs things in tmux and pastes
-  the output back. When something must run on the Jetson, give the exact
-  commands and the expected output.
+- Claude Code runs in WSL on the laptop. Files are edited here and pushed to
+  GitHub; the Jetson pulls them (`~/eye-in-hand`).
+- Since 2026-11-19 Claude may SSH to the Jetson itself (`ssh jetson-hotspot`,
+  key auth as `bernie`, never a password) to pull, run `setup.sh`, run camera
+  and estimator scripts, and rsync data back. Arm scripts are different:
+  **always ask Bernhard before running anything that can move the arm**, and
+  only run it after an explicit yes for that specific run. When the laptop is
+  not on the hotspot, fall back to giving commands and expected output.
 - No sudo on the Jetson. Never suggest `apt upgrade` (L4T and ZED packages are
   on hold). Never touch system Python, `/opt/ros`, `/usr/local/zed` or club
   files. Everything of ours lives in `~/eye-in-hand` (isolated uv venv in
