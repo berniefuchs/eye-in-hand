@@ -100,8 +100,9 @@ if "$PY" -c 'import pyzed.sl' >/dev/null 2>&1; then
 else
     if [ -d "$ZED_DIR" ] && ! [ -r "$ZED_DIR" ] ; then
         echo "$ZED_DIR exists but is not readable by $(id -un) ($(ls -ld "$ZED_DIR" 2>/dev/null || echo 'mode unknown'))."
-        echo "The SDK tools and pyzed load libsl_zed.so from there, so nothing SDK-based works until the admin runs:"
-        echo "    sudo chmod -R a+rX /usr/local/zed"
+        echo "The SDK tools and pyzed load libsl_zed.so from there, so nothing SDK-based works until the admin"
+        echo "adds you to the directory's group (on the HURC Jetson it is 'zed'):"
+        echo "    sudo usermod -aG $(stat -c %G "$ZED_DIR" 2>/dev/null || echo zed) $(id -un)    # then log out and back in"
         die "ZED SDK directory not readable (see SETUP.md, 'Admin TODO')"
     fi
     [ -f "$ZED_DIR/lib/libsl_zed.so" ] \
