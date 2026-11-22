@@ -74,6 +74,10 @@ class ArmSupervisor:
         self.active_grace_s = float(sup.get("active_grace_s", 1.0))
         self.read_fail_limit = int(sup.get("read_fail_limit", 5))
         self.park_move_s = float(sup.get("park_move_s", 4.0))
+        self.soft_landing_s = float(sup.get("soft_landing_s", 3.0))
+        self.settle_s = float(sup.get("settle_s", 0.5))
+        self.soft_stop_requested = False
+        self.rest_pose: np.ndarray | None = None
         self.park_pose_cfg = sup.get("park_pose")
         self.scripted_dir = repo_root / str(arm_cfg.get("modes", {}).get("scripted_dir", "configs/trajectories"))
         self.last_preview: dict[str, Any] | None = None
@@ -137,17 +141,39 @@ class ArmSupervisor:
             self.q = q
             self.q_start = q.copy()
             self.q_sent = q.copy()
+            self.safety.allow_pose(q)                      # the pose we were found in is always reachable
+            if self.park_pose_cfg is not None:
+                self.safety.allow_pose(np.asarray(self.park_pose_cfg, float))
         self._enter_hold(q, reason="startup")
         self._thread = threading.Thread(target=self._loop, name="arm_tick", daemon=True)
         self._thread.start()
         self.event("start", f"supervisor started, {'sim' if self.adapter.is_sim else 'REAL ARM'}, q_start={np.round(q, 4).tolist()}")
 
-    def stop(self) -> None:
-        """Stop the tick loop and disable the motors. Park first if the arm is not at rest."""
+    def stop(self, soft: bool = False) -> None:
+        """Stop the tick loop and disable the motors.
+
+        soft=True: first ramp the hold gains to zero over ``soft_landing_s`` (the arm
+        sinks onto its support under gravity compensation), then ``settle_s`` of zero
+        torque, read the resting pose, and only then switch the motors off. Use it
+        from the park pose; from an unsupported pose the arm still ends on the floor.
+        """
+        if soft and self.q is not None:
+            try:
+                self._soft_landing()
+            except Exception as e:
+                self.error(f"soft landing failed: {e}")
         self.event("stop", "stopping: closing robot (motors off)")
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=2.0)
+        if soft and not self.adapter.is_sim and self.q is not None:
+            try:
+                self.adapter.robot.enter_zero_torque_idle()   # support carries the arm now
+                time.sleep(self.settle_s)
+                self.rest_pose = self.adapter.read_q()
+                self.event("rest_pose", f"resting pose after soft landing: {np.round(self.rest_pose, 4).tolist()}")
+            except Exception as e:
+                self.error(f"reading the resting pose failed: {e}")
         try:
             self.adapter.close()
         finally:
@@ -156,6 +182,38 @@ class ArmSupervisor:
                 self.mode_label = "idle"
             self._state_f.close()
             self._events_f.close()
+
+    def _soft_landing(self) -> None:
+        """Ramp the arm joints' PD gains to zero while the tick loop keeps holding."""
+        with self._lock:
+            q = self.q_sent if self.q_sent is not None else self.q
+            self._enter_hold(q, reason="soft landing")
+        self.event("soft_landing", f"ramping hold gains to zero over {self.soft_landing_s:.1f} s")
+        n = max(1, int(self.soft_landing_s * self.rate))
+        robot = self.adapter.robot
+        if self.adapter.is_sim:
+            # SimRobot has no PD gains; gravity-comp physics is the closest stand-in.
+            self.adapter.enter_float()
+            with self._lock:
+                self._set_mode(FloatMode(), "float", self.q)
+            time.sleep(self.soft_landing_s)
+            return
+        kp0 = np.asarray(robot._kp, float).copy()
+        kd0 = np.asarray(robot._kd, float).copy()
+        for i in range(1, n + 1):
+            alpha = 1.0 - i / n
+            kp = kp0.copy()
+            kd = kd0.copy()
+            kp[:N_ARM] *= alpha
+            kd[:N_ARM] *= max(alpha, 0.2)        # keep some damping until the end
+            robot.update_kp_kd(kp, kd)         # the hold tick re-sends the target with the new gains
+            time.sleep(self.dt)
+        kd = kd0.copy()
+        kd[:N_ARM] = 0.0
+        kp = kp0.copy()
+        kp[:N_ARM] = 0.0
+        robot.update_kp_kd(kp, kd)
+        time.sleep(self.dt * 2)
 
     # ---------------------------------------------------------------- authority
 

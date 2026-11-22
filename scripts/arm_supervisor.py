@@ -147,9 +147,13 @@ class UiState:
                     ok, m = self.sup.request_mode("park", "ui")
                     if ok:
                         self.quit_after_park = True
-                        self.say("parking, motors off when the arm is at the park pose")
+                        self.sup.soft_stop_requested = True
+                        self.say("parking; then the hold gains ramp down (soft landing) and the motors go off")
                     else:
                         self.say(m, True)
+                elif k == "s":
+                    self.sup.soft_stop_requested = True
+                    self.stop.set()
                 else:
                     self.say("quit cancelled")
             elif kind == "pick":
@@ -165,7 +169,7 @@ class UiState:
                     self.say("no trajectory picked")
             return
         if k == "q":
-            self.pending, self.prompt = ("quit", ""), "QUIT: p = park then motors off   y = motors off HERE (arm drops if unsupported)   other = cancel"
+            self.pending, self.prompt = ("quit", ""), "QUIT: p = park, soft landing, motors off   s = soft landing HERE, motors off   y = motors off HERE now   other = cancel"
         elif k == "l":
             self.files = trajectory_files(self.traj_dir)
             if not self.files:
@@ -343,7 +347,9 @@ def main() -> int:
     finally:
         stop.set()
         server.stop()
-        sup.stop()
+        sup.stop(soft=getattr(sup, "soft_stop_requested", False))
+        if getattr(sup, "rest_pose", None) is not None:
+            print(f"[supervisor] resting pose after soft landing: {np.round(sup.rest_pose, 4).tolist()}")
         print(f"[supervisor] stopped; log in {sup.session_dir}")
     return 0
 

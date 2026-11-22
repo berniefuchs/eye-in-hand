@@ -99,3 +99,15 @@ def test_outside_band_can_stay_but_not_go_further():
     back = q.copy(); back[1] = -1.0
     r3 = f.apply(q, back, 0.02)
     assert not r3.clamped_joint_limit and r3.q_safe[1] == pytest.approx(-1.0)  # moving in is fine
+
+
+def test_allowed_pose_widens_band():
+    f = SafetyFilter(limits(), None)
+    f.allow_pose(np.array([0, -1.04, 0, 0, 0, 0, 0.0]))     # start pose beyond the margin
+    q = np.zeros(7); q[1] = -0.9
+    t = q.copy(); t[1] = -0.91                              # heading back towards -1.04 in small steps
+    assert not f.apply(q, t, 0.02).clamped_joint_limit
+    q[1] = -1.03; t[1] = -1.04
+    assert not f.apply(q, t, 0.02).clamped_joint_limit      # may reach the allowed pose exactly
+    t[1] = -1.05
+    assert f.apply(q, t, 0.02).clamped_joint_limit          # but not beyond it

@@ -31,9 +31,15 @@ accepted only with `--sim`.
 | active | an external controller streams joint velocities (`velocity` command); integrated at tick rate | watchdog: no command for `watchdog_s` (0.25 s, 1 s grace after entry) -> hold |
 | park | scripted move to `park_pose` (default: the pose found at startup) | finished -> hold |
 
-Quit: `q` then `p` parks first and switches the motors off when the park pose is
-reached; `q` then `y` switches them off where the arm is (a disabled YAM drops if
-it is not on its support).
+Quit: `q` then `p` parks, then does a *soft landing*: the arm joints' hold
+gains ramp to zero over `soft_landing_s` (3 s) while the tick keeps holding, so
+the arm sinks onto its support under gravity compensation instead of dropping
+when the motors switch off; then `settle_s` of zero torque, the resting pose is
+read and logged (`rest_pose` event, also printed at exit), and the motors go
+off. `q` then `s` does the soft landing from wherever the arm is (only sensible
+on a support). `q` then `y` switches the motors off immediately (the arm drops
+if it is not on its support). In simulation the soft landing is float mode for
+the same duration. The gripper gains are never ramped.
 
 UI details: a refused key shows its reason in a highlighted line (red) under the
 status block; pressing a locked mode's key asks for the uppercase key to unlock

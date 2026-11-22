@@ -15,6 +15,7 @@ class StubSup:
         self.calls = []
         self.traj = None
         self.events = []
+        self.soft_stop_requested = False
 
     def unlock(self, m, src):
         self.unlocked.add(m); self.calls.append(("unlock", m, src)); return True, ""
@@ -93,7 +94,13 @@ def test_quit_park_then_off():
     assert ("unlock", "park", "ui") in sup.calls and ("mode", "park", "ui") in sup.calls and ui.quit_after_park
     assert not stop.is_set()
     ui.tick(sup.status())          # park finished -> hold event present
-    assert stop.is_set()
+    assert stop.is_set() and sup.soft_stop_requested
+
+
+def test_quit_soft_here():
+    sup, stop, ui = make()
+    ui.key("q"); ui.key("s")
+    assert stop.is_set() and sup.soft_stop_requested
 
 
 def test_unlock_via_socket_is_refused():

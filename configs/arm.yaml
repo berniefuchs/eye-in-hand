@@ -8,6 +8,8 @@ supervisor:
   active_grace_s: 1.0       # active mode: time allowed for the first command after entering
   read_fail_limit: 5        # consecutive failed joint reads -> hold + error
   park_move_s: 4.0          # duration of the park motion
+  soft_landing_s: 3.0       # quit: ramp the hold gains to zero over this time before the motors go off
+  settle_s: 0.5             # quit: zero-torque time before reading the resting pose (real arm only)
   park_pose: null           # 6 joint angles (rad); null = the pose found at startup
   # Simulation only: joint pose (6 arm + gripper) the simulated YAM starts in, so previews
   # match the real arm. This is the real arm's parked pose read on 2026-11-22.

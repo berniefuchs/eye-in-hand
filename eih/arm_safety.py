@@ -86,6 +86,15 @@ class SafetyFilter:
     def __init__(self, limits: SafetyLimits, fk: ForwardKinematics | None) -> None:
         self.limits = limits
         self.fk = fk
+        self.allowed_lo = limits.joint_lo.copy()
+        self.allowed_hi = limits.joint_hi.copy()
+
+    def allow_pose(self, q: np.ndarray) -> None:
+        """Widen the joint band to include q (e.g. the start/park pose, which sits on the
+        model's range for the parked YAM); the margin must not stop the arm from returning there."""
+        q = np.asarray(q, float)[:N_ARM]
+        self.allowed_lo = np.minimum(self.allowed_lo, q)
+        self.allowed_hi = np.maximum(self.allowed_hi, q)
 
     def apply(self, q_now: np.ndarray, q_target: np.ndarray, dt: float) -> SafetyResult:
         """Return the target to send. The gripper (index 6+) passes through unchanged."""
@@ -98,8 +107,8 @@ class SafetyFilter:
         # Joint limits: never pull a joint that already sits outside the margin band
         # (e.g. the parked YAM at joint2 = joint3 = 0, the model's lower range), only
         # block motion further outward. So lo/hi widen to include the current position.
-        lo = np.minimum(L.joint_lo, q_now[arm])
-        hi = np.maximum(L.joint_hi, q_now[arm])
+        lo = np.minimum(self.allowed_lo, q_now[arm])
+        hi = np.maximum(self.allowed_hi, q_now[arm])
         lim = np.clip(q_t[arm], lo, hi)
         if np.any(lim != q_t[arm]):
             res.clamped_joint_limit = True
