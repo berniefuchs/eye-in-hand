@@ -35,19 +35,32 @@ KEY_MODE = {"h": "hold", "f": "float", "s": "scripted", "a": "active", "p": "par
 KEY_UNLOCK = {"H": "hold", "F": "float", "S": "scripted", "A": "active", "P": "park"}
 
 
-def build_robot(args: argparse.Namespace, arm_cfg: dict[str, Any]) -> RobotAdapter:
-    if args.sim:
-        from i2rt.robots.get_robot import get_yam_robot
-        from i2rt.robots.utils import ArmType, GripperType
+def build_sim_robot(arm_cfg: dict[str, Any], start_pose: list[float] | None) -> Any:
+    """Simulated YAM, teleported to start_pose (6 arm joints + gripper) if given."""
+    from i2rt.robots.get_robot import get_yam_robot
+    from i2rt.robots.utils import ArmType, GripperType
 
-        robot = get_yam_robot(
-            channel="sim",
-            arm_type=ArmType[str(arm_cfg.get("arm_type", "YAM"))],
-            gripper_type=GripperType[str(arm_cfg.get("gripper_type", "LINEAR_4310"))],
-            sim=True,
-            zero_gravity_mode=False,
-        )
-        return RobotAdapter(robot, is_sim=True)
+    robot = get_yam_robot(
+        channel="sim",
+        arm_type=ArmType[str(arm_cfg.get("arm_type", "YAM"))],
+        gripper_type=GripperType[str(arm_cfg.get("gripper_type", "LINEAR_4310"))],
+        sim=True,
+        zero_gravity_mode=False,
+    )
+    if start_pose:
+        q = np.zeros(robot.num_dofs())
+        n = min(len(start_pose), len(q))
+        q[:n] = np.asarray(start_pose, float)[:n]
+        robot.command_joint_pos(q)
+    return robot
+
+
+def build_robot(args: argparse.Namespace, arm_cfg: dict[str, Any], sup_cfg: dict[str, Any]) -> RobotAdapter:
+    if args.sim:
+        pose = sup_cfg.get("supervisor", {}).get("sim_start_pose")
+        if args.sim_start_zero:
+            pose = None
+        return RobotAdapter(build_sim_robot(arm_cfg, pose), is_sim=True)
     from eih.arm import open_arm
 
     return RobotAdapter(open_arm(arm_cfg, hold_pose=True), is_sim=False)
@@ -263,6 +276,7 @@ def main() -> int:
     p.add_argument("--config", default=None, help="main config (arm.can_channel, types)")
     p.add_argument("--arm-config", default=str(REPO_ROOT / "configs" / "arm.yaml"))
     p.add_argument("--max-seconds", type=float, default=0.0, help="(headless) stop after this many seconds")
+    p.add_argument("--sim-start-zero", action="store_true", help="(sim) start at all-zero joints instead of supervisor.sim_start_pose")
     args = p.parse_args()
 
     if not args.sim and not args.i_am_at_the_bench:
@@ -279,7 +293,7 @@ def main() -> int:
     arm_cfg = cfg.get("arm", {})
     sup_cfg = load_config(args.arm_config)
 
-    adapter = build_robot(args, arm_cfg)
+    adapter = build_robot(args, arm_cfg, sup_cfg)
     sup = ArmSupervisor(sup_cfg, adapter, REPO_ROOT)
     server = CommandServer(sup, REPO_ROOT / str(sup_cfg.get("supervisor", {}).get("socket", "run/arm.sock")))
     stop = threading.Event()

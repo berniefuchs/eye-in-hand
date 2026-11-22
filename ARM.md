@@ -88,6 +88,20 @@ python scripts/arm_client.py hold
 In the MuJoCo viewer, double-click a link and ctrl-drag to apply a force; in
 float mode the simulated arm reacts, in hold it does not.
 
+## Simulation start pose and replay
+
+`supervisor.sim_start_pose` in `configs/arm.yaml` teleports the simulated YAM
+to the real arm's parked pose at start, so previews and the workspace-box check
+match the real arm (`--sim-start-zero` restores all-zero joints). Verified
+2026-11-22: the simulated grasp-site position at that pose equals the one the
+real supervisor computed from the encoders.
+
+`scripts/arm_replay.py data/<session>` plays a recorded session's measured
+joint angles back in the MuJoCo viewer at recorded speed (`--speed`, `--loop`)
+and prints per-mode statistics; `--no-viewer` prints only the statistics. Real
+sessions are copied from the Jetson with
+`rsync -az jetson-hotspot:eye-in-hand/data/ data/jetson/`.
+
 ## Evaluation after a session
 
 From `state.jsonl`: tracking error (q vs q_cmd), peak joint velocity, drift
