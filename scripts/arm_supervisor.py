@@ -70,63 +70,185 @@ def viewer_thread(adapter: RobotAdapter, stop: threading.Event) -> None:
             time.sleep(1 / 60)
 
 
-def ui_loop(stdscr: Any, sup: ArmSupervisor, refresh_hz: float, stop: threading.Event) -> None:
+MODE_COLOR = {"hold": 1, "park": 1, "float": 2, "scripted": 2, "active": 3}   # curses pair ids
+MODE_FOR_UNLOCK_KEY = {v: k for k, v in KEY_UNLOCK.items()}                   # mode -> uppercase key
+
+
+def trajectory_files(traj_dir: Path) -> list[Path]:
+    return sorted(traj_dir.glob("*.yaml"))[:9]
+
+
+def preview_line(rep: dict[str, Any] | None) -> str:
+    if not rep:
+        return ""
+    if not rep.get("ok"):
+        return f"preview failed: {rep.get('msg')}"
+    verdict = "CLEAN" if rep.get("clean") else f"NOT CLEAN {rep.get('safety_interventions')}"
+    return (f"preview {rep.get('trajectory')}: {rep.get('total_s')} s, {verdict}, peak {rep.get('peak_joint_vel_rad_s', 0):.2f} rad/s, "
+            f"joint margin {rep.get('min_joint_margin_rad', 0):.3f} rad, ee z {rep.get('ee_min_m', [0,0,0])[2]:.3f}..{rep.get('ee_max_m', [0,0,0])[2]:.3f} m")
+
+
+class UiState:
+    """Keyboard state machine of the operator UI (kept separate from curses so it is testable)."""
+
+    def __init__(self, sup: Any, traj_dir: Path, stop: threading.Event) -> None:
+        self.sup = sup
+        self.traj_dir = traj_dir
+        self.stop = stop
+        self.prompt = ""          # highlighted question awaiting a key
+        self.pending: tuple[str, str] | None = None   # (kind, arg): "unlock_enter"/"quit"/"pick"
+        self.msg = ""             # last result / reason line
+        self.msg_bad = False
+        self.files: list[Path] = []
+        self.quit_after_park = False
+
+    def say(self, text: str, bad: bool = False) -> None:
+        self.msg, self.msg_bad = text, bad
+
+    def key(self, k: str) -> None:
+        if self.pending is not None:
+            kind, arg = self.pending
+            self.pending, self.prompt = None, ""
+            if kind == "unlock_enter":
+                if k == MODE_FOR_UNLOCK_KEY[arg]:
+                    self.sup.unlock(arg, "ui")
+                    ok, m = self.sup.request_mode(arg, "ui")
+                    self.say(f"{arg} unlocked and entered" if ok else m, not ok)
+                else:
+                    self.say(f"cancelled; {arg} stays locked")
+            elif kind == "quit":
+                if k == "y":
+                    self.stop.set()
+                elif k == "p":
+                    self.sup.unlock("park", "ui")
+                    ok, m = self.sup.request_mode("park", "ui")
+                    if ok:
+                        self.quit_after_park = True
+                        self.say("parking, motors off when the arm is at the park pose")
+                    else:
+                        self.say(m, True)
+                else:
+                    self.say("quit cancelled")
+            elif kind == "pick":
+                if k.isdigit() and 1 <= int(k) <= len(self.files):
+                    f = self.files[int(k) - 1]
+                    ok, m = self.sup.load_trajectory(str(f), "ui")
+                    if ok:
+                        rep = self.sup.preview(None, "ui")
+                        self.say(preview_line(rep), not rep.get("clean", False))
+                    else:
+                        self.say(m, True)
+                else:
+                    self.say("no trajectory picked")
+            return
+        if k == "q":
+            self.pending, self.prompt = ("quit", ""), "QUIT: p = park then motors off   y = motors off HERE (arm drops if unsupported)   other = cancel"
+        elif k == "l":
+            self.files = trajectory_files(self.traj_dir)
+            if not self.files:
+                self.say(f"no trajectories in {self.traj_dir}", True)
+            else:
+                self.pending = ("pick", "")
+                self.prompt = "LOAD: " + "  ".join(f"{i + 1}={f.stem}" for i, f in enumerate(self.files)) + "   other = cancel"
+        elif k in KEY_UNLOCK:
+            m = KEY_UNLOCK[k]
+            if m in self.sup.unlocked and m != "hold":
+                self.sup.lock(m, "ui"); self.say(f"{m} locked")
+            else:
+                self.sup.unlock(m, "ui"); self.say(f"{m} unlocked")
+        elif k in KEY_MODE:
+            m = KEY_MODE[k]
+            if m not in self.sup.unlocked:
+                self.pending = ("unlock_enter", m)
+                self.prompt = f"{m} is locked.  Press {MODE_FOR_UNLOCK_KEY[m]} to unlock and enter, any other key to cancel"
+                return
+            if m == "scripted" and self.sup.status().get("pending_trajectory") is None:
+                self.say("scripted needs a trajectory: press l to pick one", True)
+                return
+            ok, msg = self.sup.request_mode(m, "ui")
+            self.say(msg if ok else msg, not ok)
+
+    def tick(self, st: dict[str, Any]) -> None:
+        if self.quit_after_park and st.get("mode") == "hold" and any("park finished" in e for e in st.get("events", [])):
+            self.stop.set()
+
+
+def ui_loop(stdscr: Any, sup: ArmSupervisor, refresh_hz: float, stop: threading.Event, traj_dir: Path | None = None) -> None:
     import curses
 
     curses.curs_set(0)
     stdscr.nodelay(True)
+    have_color = False
+    try:
+        curses.start_color()
+        curses.use_default_colors()
+        curses.init_pair(1, curses.COLOR_GREEN, -1)
+        curses.init_pair(2, curses.COLOR_YELLOW, -1)
+        curses.init_pair(3, curses.COLOR_RED, -1)
+        curses.init_pair(4, curses.COLOR_BLACK, curses.COLOR_YELLOW)
+        curses.init_pair(5, curses.COLOR_WHITE, curses.COLOR_RED)
+        have_color = True
+    except Exception:
+        pass
+
+    def attr(pair: int, bold: bool = False) -> int:
+        a = curses.color_pair(pair) if have_color else 0
+        return a | (curses.A_BOLD if bold else 0)
+
+    ui = UiState(sup, traj_dir or getattr(sup, "scripted_dir", Path("configs/trajectories")), stop)
     period = 1.0 / refresh_hz
-    confirm_quit = False
     while not stop.is_set():
         ch = stdscr.getch()
-        if ch != -1:
-            k = chr(ch) if 0 <= ch < 256 else ""
-            if confirm_quit:
-                if k == "y":
-                    stop.set()
-                    break
-                confirm_quit = False
-            elif k == "q":
-                confirm_quit = True
-            elif k in KEY_UNLOCK:
-                m = KEY_UNLOCK[k]
-                if m in sup.unlocked and m != "hold":
-                    sup.lock(m, "ui")
-                else:
-                    sup.unlock(m, "ui")
-            elif k in KEY_MODE:
-                sup.request_mode(KEY_MODE[k], "ui")
+        if ch != -1 and 0 <= ch < 256:
+            ui.key(chr(ch))
         st = sup.status()
+        ui.tick(st)
         stdscr.erase()
-        rows = []
-        title = "ARM SUPERVISOR  " + ("[SIMULATION]" if st["sim"] else "[REAL ARM - motors live]")
-        rows.append(title)
-        rows.append(f"mode: {st['mode']:<9} {st['mode_status']}")
-        rows.append("unlocked: " + "  ".join(f"[{m}]" if m in st["unlocked"] else f" {m} " for m in MODES))
-        q = st["q"] or []
-        rows.append("q   (deg): " + " ".join(f"{np.degrees(v):7.2f}" for v in q[:6]) + (f"   grip {q[6]:.3f}" if len(q) > 6 else ""))
-        qc = st["q_cmd"] or []
-        rows.append("cmd (deg): " + " ".join(f"{np.degrees(v):7.2f}" for v in qc[:6]))
-        ee = st["ee_pos"]
-        rows.append(f"ee (m): {ee}   safety now: {st['safety_last']}   counts: {st['safety_counts']}")
-        rows.append(f"tick {st['tick']}  {st['rate_hz']} Hz  jitter {st['jitter_ms']} ms  read_fail {st['read_failures']}  traj: {st['pending_trajectory']}")
-        rows.append(f"log: {st['session_dir']}")
-        rows.append("")
-        rows.append("keys: h hold  f float  s scripted  a active  p park  SPACE hold  H/F/S/A/P toggle unlock  q quit")
-        if confirm_quit:
-            rows.append(">>> quit: park is NOT automatic. Press y to disable motors now, any other key to cancel <<<")
-        rows.append("")
-        rows.append("events:")
-        rows += ["  " + e for e in st["events"]]
-        if st["errors"]:
-            rows.append("errors:")
-            rows += ["  " + e for e in st["errors"]]
         h, w = stdscr.getmaxyx()
-        for i, r in enumerate(rows[: h - 1]):
-            try:
-                stdscr.addstr(i, 0, r[: w - 1])
-            except curses.error:
-                pass
+        row = [0]
+
+        def put(text: str, a: int = 0) -> None:
+            if row[0] < h - 1:
+                try:
+                    stdscr.addstr(row[0], 0, text[: w - 1], a)
+                except curses.error:
+                    pass
+            row[0] += 1
+
+        mode = st["mode"]
+        put("ARM SUPERVISOR  " + ("[SIMULATION]" if st["sim"] else "[REAL ARM - motors live]"), attr(3 if not st["sim"] else 1, True))
+        put(f"mode: {mode.upper():<9} {st['mode_status']}", attr(MODE_COLOR.get(mode, 0), True))
+        put("unlocked: " + "  ".join(f"[{m}]" if m in st["unlocked"] else f" {m} " for m in MODES))
+        q = st["q"] or []
+        qc = st["q_cmd"] or []
+        put("q   (deg): " + " ".join(f"{np.degrees(v):7.2f}" for v in q[:6]) + (f"   grip {q[6]:.3f}" if len(q) > 6 else ""))
+        put("cmd (deg): " + " ".join(f"{np.degrees(v):7.2f}" for v in qc[:6]))
+        if q and qc:
+            err = [np.degrees(a - b) for a, b in zip(q[:6], qc[:6])]
+            put("err (deg): " + " ".join(f"{e:7.2f}" for e in err) + f"   max |err| {max(abs(e) for e in err):.2f}")
+        safety_now = st["safety_last"]
+        put(f"ee (m): {st['ee_pos']}   safety now: {safety_now}   counts: {st['safety_counts']}", attr(5, True) if safety_now else 0)
+        put(f"tick {st['tick']}  {st['rate_hz']} Hz  jitter {st['jitter_ms']} ms  read_fail {st['read_failures']}  traj: {st['pending_trajectory']}")
+        pv = preview_line(st.get("last_preview"))
+        if pv:
+            put(pv, attr(1 if st["last_preview"].get("clean") else 2))
+        put(f"log: {st['session_dir']}")
+        put("")
+        if ui.prompt:
+            put(ui.prompt, attr(4, True))
+        elif ui.msg:
+            put(ui.msg, attr(3 if ui.msg_bad else 1, True))
+        else:
+            put("")
+        put("keys: h hold  f float  s scripted  a active  p park  SPACE hold  l load trajectory  H/F/S/A/P lock/unlock  q quit")
+        put("")
+        put("events:")
+        for e in st["events"]:
+            put("  " + e)
+        if st["errors"]:
+            put("errors:", attr(3, True))
+            for e in st["errors"]:
+                put("  " + e, attr(3))
         stdscr.refresh()
         time.sleep(period)
 

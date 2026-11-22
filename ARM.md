@@ -13,7 +13,7 @@ project rule stays: position/velocity commands, no torque control.
 
 | who | can do |
 |---|---|
-| operator at the terminal UI | unlock/lock modes (H F S A P), enter any unlocked mode, hold (SPACE), quit |
+| operator at the terminal UI | unlock/lock modes (H F S A P, or answer the prompt when pressing a locked mode's key), enter any unlocked mode, load+preview a trajectory (l), hold (SPACE), quit (q: park then off, or off here) |
 | `arm_client.py` (Claude over SSH, scripts) | status, load/preview trajectories, enter **unlocked** modes, stream velocities in active mode |
 | nobody over the socket | unlock a mode, quit, change limits |
 
@@ -31,8 +31,17 @@ accepted only with `--sim`.
 | active | an external controller streams joint velocities (`velocity` command); integrated at tick rate | watchdog: no command for `watchdog_s` (0.25 s, 1 s grace after entry) -> hold |
 | park | scripted move to `park_pose` (default: the pose found at startup) | finished -> hold |
 
-Quit (`q`, then `y`) disables the motors where the arm is. Park first if it
-is not resting on its support: a disabled YAM drops.
+Quit: `q` then `p` parks first and switches the motors off when the park pose is
+reached; `q` then `y` switches them off where the arm is (a disabled YAM drops if
+it is not on its support).
+
+UI details: a refused key shows its reason in a highlighted line (red) under the
+status block; pressing a locked mode's key asks for the uppercase key to unlock
+and enter in one go; `l` lists `configs/trajectories/*.yaml`, a digit loads one
+and shows the preview verdict (CLEAN / NOT CLEAN with the intervention counts)
+inline; the `err (deg)` row is measured minus commanded angle per joint (hold
+sag, tracking lag). Trajectories meant only for testing the safety filter live
+in `configs/trajectories/unsafe/`, which the picker does not list.
 
 ## Safety filter (`eih/arm_safety.py`)
 
@@ -71,7 +80,7 @@ Client, from any other shell (or over SSH):
 ```bash
 python scripts/arm_client.py status
 python scripts/arm_client.py load configs/trajectories/wiggle_j2.yaml
-python scripts/arm_client.py preview            # safety report for the loaded trajectory, sends nothing
+python scripts/arm_client.py preview            # safety report for the loaded trajectory, sends nothing (the UI's l key does load+preview)
 python scripts/arm_client.py mode scripted      # only if the operator pressed S
 python scripts/arm_client.py hold
 ```

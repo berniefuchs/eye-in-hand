@@ -75,6 +75,8 @@ class ArmSupervisor:
         self.read_fail_limit = int(sup.get("read_fail_limit", 5))
         self.park_move_s = float(sup.get("park_move_s", 4.0))
         self.park_pose_cfg = sup.get("park_pose")
+        self.scripted_dir = repo_root / str(arm_cfg.get("modes", {}).get("scripted_dir", "configs/trajectories"))
+        self.last_preview: dict[str, Any] | None = None
 
         fk = ForwardKinematics(adapter.xml_path, str(arm_cfg.get("safety", {}).get("ee_site", "grasp_site"))) if adapter.xml_path else None
         if fk is None:
@@ -297,6 +299,8 @@ class ArmSupervisor:
             "clean": not counts,
         }
         self.event("preview", json.dumps(report), source=source)
+        with self._lock:
+            self.last_preview = report
         return report
 
     def set_active_velocity(self, qdot: list[float], source: str) -> tuple[bool, str]:
@@ -395,6 +399,7 @@ class ArmSupervisor:
                 "safety_last": list(self.last_safety),
                 "safety_counts": dict(self.safety_counts),
                 "pending_trajectory": None if self.pending_traj is None else self.pending_traj.name,
+                "last_preview": self.last_preview,
                 "tick": self.tick_count,
                 "rate_hz": round(self.actual_rate, 1),
                 "jitter_ms": round(self.tick_jitter_ms, 2),

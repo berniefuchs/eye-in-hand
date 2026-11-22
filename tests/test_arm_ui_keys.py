@@ -1,18 +1,20 @@
-"""UI key handling with a stub curses screen (no terminal needed)."""
-import threading
+"""Operator UI key handling via UiState (no terminal needed)."""
 import sys
-import types
+import threading
+from pathlib import Path
 
-import numpy as np
 import pytest
 
 sys.path.insert(0, "scripts")
+import arm_supervisor as mod  # noqa: E402
 
 
 class StubSup:
     def __init__(self):
         self.unlocked = {"hold"}
         self.calls = []
+        self.traj = None
+        self.events = []
 
     def unlock(self, m, src):
         self.unlocked.add(m); self.calls.append(("unlock", m, src)); return True, ""
@@ -21,64 +23,81 @@ class StubSup:
         self.unlocked.discard(m); self.calls.append(("lock", m, src)); return True, ""
 
     def request_mode(self, m, src):
-        self.calls.append(("mode", m, src)); return True, ""
+        self.calls.append(("mode", m, src))
+        if m not in self.unlocked:
+            return False, f"mode {m} is not unlocked"
+        if m == "park":
+            self.events.append("12:00:00.000 mode: hold (park finished)")
+        return True, f"mode {m}"
+
+    def load_trajectory(self, path, src):
+        self.traj = Path(path).stem; self.calls.append(("load", self.traj, src)); return True, "loaded"
+
+    def preview(self, path, src):
+        self.calls.append(("preview", None, src))
+        return {"ok": True, "clean": True, "trajectory": self.traj, "total_s": 4.0, "peak_joint_vel_rad_s": 0.1,
+                "min_joint_margin_rad": 0.5, "ee_min_m": [0, 0, 0.1], "ee_max_m": [0, 0, 0.2], "safety_interventions": {}}
 
     def status(self):
-        return {"sim": True, "mode": "hold", "mode_status": {}, "unlocked": sorted(self.unlocked), "q": [0.0] * 7,
-                "q_cmd": [0.0] * 7, "ee_pos": [0.2, 0, 0.2], "safety_last": [], "safety_counts": {}, "tick": 1,
-                "rate_hz": 50.0, "jitter_ms": 0.1, "read_failures": 0, "pending_trajectory": None,
-                "session_dir": "x", "events": [], "errors": []}
+        return {"mode": "hold", "pending_trajectory": self.traj, "events": list(self.events)}
 
 
-class StubScreen:
-    def __init__(self, keys):
-        self.keys = list(keys)
-
-    def nodelay(self, _): pass
-    def getch(self):
-        return ord(self.keys.pop(0)) if self.keys else -1
-    def erase(self): pass
-    def refresh(self): pass
-    def getmaxyx(self): return (40, 120)
-    def addstr(self, *a): pass
+def make(tmp_path=None):
+    sup = StubSup(); stop = threading.Event()
+    d = tmp_path or Path("configs/trajectories")
+    return sup, stop, mod.UiState(sup, d, stop)
 
 
-def run_ui(keys):
-    import curses
-    curses.curs_set = lambda *_: None  # type: ignore[assignment]
-    import arm_supervisor as mod
-    sup = StubSup()
-    stop = threading.Event()
-    scr = StubScreen(keys)
-    # stop after keys are consumed: wrap getch
-    orig = scr.getch
-    def getch():
-        if not scr.keys:
-            stop.set()
-        return orig()
-    scr.getch = getch
-    mod.ui_loop(scr, sup, 200.0, stop)
-    return sup
+def test_locked_mode_prompts_then_unlocks_on_uppercase():
+    sup, stop, ui = make()
+    ui.key("f")
+    assert ui.pending == ("unlock_enter", "float") and "press F" in ui.prompt.lower() or "Press F" in ui.prompt
+    ui.key("F")
+    assert "float" in sup.unlocked and ("mode", "float", "ui") in sup.calls and not ui.msg_bad
 
 
-def test_mode_keys_and_unlock_toggle():
-    sup = run_ui(["F", "f", " ", "F", "f"])
-    assert ("unlock", "float", "ui") in sup.calls
-    assert ("mode", "float", "ui") in sup.calls
-    assert ("mode", "hold", "ui") in sup.calls          # SPACE
-    assert ("lock", "float", "ui") in sup.calls         # second F toggles it off
-    assert sup.calls[-1] == ("mode", "float", "ui")     # request still goes to supervisor, which refuses locked modes
+def test_locked_mode_prompt_cancel():
+    sup, stop, ui = make()
+    ui.key("a"); ui.key("x")
+    assert "active" not in sup.unlocked and ("mode", "active", "ui") not in sup.calls and "cancelled" in ui.msg
 
 
-def test_quit_needs_confirmation():
-    sup = run_ui(["q", "n", "h"])
-    assert ("mode", "hold", "ui") in sup.calls          # 'h' after a cancelled quit still works
+def test_scripted_without_trajectory_gives_reason():
+    sup, stop, ui = make()
+    ui.key("S"); ui.key("s")
+    assert ("mode", "scripted", "ui") not in sup.calls and "press l" in ui.msg and ui.msg_bad
+
+
+def test_picker_loads_and_previews(tmp_path):
+    (tmp_path / "a.yaml").write_text("waypoints: []"); (tmp_path / "b.yaml").write_text("waypoints: []")
+    sup, stop, ui = make(tmp_path)
+    ui.key("l")
+    assert ui.pending == ("pick", "") and "1=a" in ui.prompt and "2=b" in ui.prompt
+    ui.key("2")
+    assert ("load", "b", "ui") in sup.calls and ("preview", None, "ui") in sup.calls and "CLEAN" in ui.msg
+    ui.key("S"); ui.key("s")
+    assert ("mode", "scripted", "ui") in sup.calls
+
+
+def test_quit_here_and_cancel():
+    sup, stop, ui = make()
+    ui.key("q"); ui.key("n")
+    assert not stop.is_set() and "cancelled" in ui.msg
+    ui.key("q"); ui.key("y")
+    assert stop.is_set()
+
+
+def test_quit_park_then_off():
+    sup, stop, ui = make()
+    ui.key("q"); ui.key("p")
+    assert ("unlock", "park", "ui") in sup.calls and ("mode", "park", "ui") in sup.calls and ui.quit_after_park
+    assert not stop.is_set()
+    ui.tick(sup.status())          # park finished -> hold event present
+    assert stop.is_set()
 
 
 def test_unlock_via_socket_is_refused():
-    from pathlib import Path
     from eih.arm_supervisor import ArmSupervisor
-    # pure authority check without a robot: call the method on a bare instance
     sup = ArmSupervisor.__new__(ArmSupervisor)
     sup.unlocked = {"hold"}; sup._lock = threading.RLock(); sup.events = []; sup._events_f = open("/dev/null", "w"); sup._on_event = []
     ok, msg = sup.unlock("float", "client")
