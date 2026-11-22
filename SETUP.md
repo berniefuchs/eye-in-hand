@@ -159,6 +159,12 @@ ten minutes earlier, was fine) panicked the RCE watchdog again and restarted
 `nvargus-daemon`; no kill, no crash, nothing else running. So the fault is not
 only triggered by interrupted opens. The camera scripts now check the kernel log
 and refuse to open after a fault (`eih.camera.capture_preflight`).
+Fourth incident 2026-11-22 18:21, same pattern: first open after boot fine (300
+frames), second open panics the RCE watchdog. **On SDK 5.5 / driver 1.4.4 this board
+reliably gives one camera open per boot.** Consequence: run `camera_stream.py`
+once per bench session and leave it running (it is the camera's single owner,
+like the supervisor for the arm); use `--max-frames` only when a reboot is
+acceptable afterwards.
 **Rule: after any RTCPU/IVC fault in `journalctl -k`, reboot the Jetson before
 opening a camera again.** Check with:
 `journalctl -k -b --no-pager | grep -ciE "IVC .*failed|RTCPU|RCE WATCHDOG"` (0 = clean).

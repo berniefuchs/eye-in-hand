@@ -20,6 +20,9 @@ JetPack 7.2.x.
 the second camera open of the session panicked the camera coprocessor firmware
 (RCE watchdog) and the Argus daemon restarted. Each incident costs a reboot of
 the shared board. The scripts now refuse to open a camera after a fault.
+**Update 2026-11-22, later:** a fourth incident with the same pattern. On the current
+versions the board gives exactly one successful camera open per boot; every
+further open needs a reboot first. This blocks normal iteration on the camera side.
 
 **If no:** we keep working with one camera open at a time and accept occasional
 restarts, but the risk of another board crash remains.

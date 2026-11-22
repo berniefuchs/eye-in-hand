@@ -136,6 +136,11 @@ image timestamp, detector latency and per tag the translation and rotation in
 the optical frame. `camera_info.json` holds the intrinsics and tag settings.
 `--source fake` is a synthetic moving tag for tests on the laptop.
 
+On the Jetson, start the stream **once per boot** in its own tmux pane and leave
+it running for the whole session (SETUP.md: the second camera open per boot
+panics the capture coprocessor on the current SDK/driver). Stop it with Ctrl-C
+only when you are done for the day.
+
 The supervisor logs the camera pose from forward kinematics every tick
 (`cam_pos`, `cam_quat_xyzw` in `state.jsonl`), using `camera:` in
 `configs/arm.yaml`: body `gripper` (the wrist flange) plus a PLACEHOLDER
