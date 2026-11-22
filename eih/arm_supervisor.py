@@ -25,6 +25,7 @@ import numpy as np
 
 from eih.arm_modes import N_ARM, ActiveMode, FloatMode, HoldMode, IdleMode, Mode, ScriptedMode, Trajectory
 from eih.arm_safety import ForwardKinematics, SafetyFilter, SafetyLimits
+from eih.frames import compose, matrix_to_quat_xyzw, rpy_to_matrix
 
 MODES = ("hold", "float", "scripted", "active", "park")
 ALWAYS_ALLOWED = {"hold"}
@@ -80,6 +81,12 @@ class ArmSupervisor:
         self.rest_pose: np.ndarray | None = None
         self.park_pose_cfg = sup.get("park_pose")
         self.scripted_dir = repo_root / str(arm_cfg.get("modes", {}).get("scripted_dir", "configs/trajectories"))
+        cam = arm_cfg.get("camera", {})
+        self.camera_body = str(cam.get("body", "gripper"))
+        self.t_body_cam = np.asarray(cam.get("t_body_cam", [0, 0, 0]), float)
+        self.R_body_cam = rpy_to_matrix(*[float(v) for v in cam.get("rpy_body_cam", [0, 0, 0])])
+        self.cam_pose: tuple[np.ndarray, np.ndarray] | None = None
+        self.rerun: Any = None          # ArmRerunLogger when --rerun
         self.last_preview: dict[str, Any] | None = None
 
         fk = ForwardKinematics(adapter.xml_path, str(arm_cfg.get("safety", {}).get("ee_site", "grasp_site"))) if adapter.xml_path else None
@@ -436,6 +443,11 @@ class ArmSupervisor:
             else:
                 self.ee_pos = self.fk.site_pos(q)
                 self.last_safety = []
+            try:
+                pb, Rb = self.fk.body_pose(q, self.camera_body)
+                self.cam_pose = compose(pb, Rb, self.t_body_cam, self.R_body_cam)
+            except Exception:
+                self.cam_pose = None
             if mode.done():
                 self._enter_hold(self.q_sent if self.q_sent is not None else q, reason=f"{label} finished")
             self.tick_count += 1
@@ -447,9 +459,17 @@ class ArmSupervisor:
                 "q": q.round(5).tolist(),
                 "q_cmd": None if res is None else res.q_safe.round(5).tolist(),
                 "ee": None if self.ee_pos is None else self.ee_pos.round(4).tolist(),
+                "cam_pos": None if self.cam_pose is None else self.cam_pose[0].round(5).tolist(),
+                "cam_quat_xyzw": None if self.cam_pose is None else matrix_to_quat_xyzw(self.cam_pose[1]).round(6).tolist(),
                 "safety": self.last_safety,
             }
             self._state_f.write(json.dumps(rec) + "\n")
+            if self.rerun is not None:
+                try:
+                    self.rerun.log_tick(rec["host_ts_ns"], q, None if res is None else res.q_safe, label, self.ee_pos, self.cam_pose, self.last_safety)
+                except Exception as e:  # never let the viewer break the loop
+                    if self.tick_count % 500 == 1:
+                        self.error(f"rerun logging failed: {e}")
             if self.tick_count % int(self.rate) == 0:
                 self._state_f.flush()
 
@@ -469,6 +489,9 @@ class ArmSupervisor:
                 "safety_counts": dict(self.safety_counts),
                 "pending_trajectory": None if self.pending_traj is None else self.pending_traj.name,
                 "last_preview": self.last_preview,
+                "cam_pos": None if self.cam_pose is None else self.cam_pose[0].round(4).tolist(),
+                "rerun_uri": None if self.rerun is None else self.rerun.uri,
+                "recording_id": None if self.rerun is None else self.rerun.recording_id,
                 "tick": self.tick_count,
                 "rate_hz": round(self.actual_rate, 1),
                 "jitter_ms": round(self.tick_jitter_ms, 2),

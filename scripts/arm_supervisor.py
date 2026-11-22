@@ -291,6 +291,7 @@ def main() -> int:
     p.add_argument("--arm-config", default=str(REPO_ROOT / "configs" / "arm.yaml"))
     p.add_argument("--max-seconds", type=float, default=0.0, help="(headless) stop after this many seconds")
     p.add_argument("--sim-start-zero", action="store_true", help="(sim) start at all-zero joints instead of supervisor.sim_start_pose")
+    p.add_argument("--rerun", action="store_true", help="serve a rerun viewer (3D arm, joint plots; camera_stream joins it)")
     args = p.parse_args()
 
     if not args.sim and not args.i_am_at_the_bench:
@@ -325,6 +326,17 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _on_signal)
     signal.signal(signal.SIGINT, _on_signal)
     try:
+        if args.rerun:
+            from eih.rerun_arm import ArmRerunLogger
+
+            rcfg = sup_cfg.get("rerun", {})
+            logger = ArmRerunLogger(sup.fk, sup.camera_body, sup_cfg.get("camera", {}).get("intrinsics"))
+            uri = logger.serve(int(rcfg.get("grpc_port", 9876)), int(rcfg.get("web_port", 9090)))
+            sup.rerun = logger
+            import urllib.parse
+
+            print(f"[rerun] forward ports {rcfg.get('web_port', 9090)} and {rcfg.get('grpc_port', 9876)}; open "
+                  f"http://localhost:{rcfg.get('web_port', 9090)}/?url={urllib.parse.quote(uri, safe='')}")
         sup.start()
         server.start()
         for m in [m for m in args.unlock.split(",") if m]:

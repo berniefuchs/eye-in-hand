@@ -32,3 +32,20 @@ modes:
 
 ui:
   refresh_hz: 10
+
+camera:
+  # Camera frame hanging off the wrist flange (MuJoCo body "gripper"). PLACEHOLDER until the
+  # printed mount exists; then measure/calibrate. Translation in m, rotation roll/pitch/yaw in rad
+  # mapping flange axes to the optical frame (x right, y down, z forward).
+  body: gripper
+  t_body_cam: [0.0, 0.0, 0.05]
+  rpy_body_cam: [0.0, 0.0, 0.0]
+  # Nano left-camera intrinsics at HD1200 (read from the SDK 2026-11-19), used for the rerun frustum.
+  intrinsics: { fx: 953.6, fy: 953.6, cx: 966.9, cy: 598.9, width: 1920, height: 1200 }
+
+rerun:
+  grpc_port: 9876
+  web_port: 9090
+  image_scale: 0.5        # camera stream: downscale images before logging (bandwidth over SSH)
+  image_every: 2          # camera stream: log every n-th frame to rerun (detections are logged for all)
+  jpeg_quality: 70

@@ -73,13 +73,37 @@ class ForwardKinematics:
         self.joint_lo = self.model.jnt_range[:N_ARM, 0].copy()
         self.joint_hi = self.model.jnt_range[:N_ARM, 1].copy()
 
-    def site_pos(self, q: np.ndarray) -> np.ndarray:
-        """Position (m) of the site in the model's base/world frame for arm joints q[:6]."""
+    def _set_q(self, q: np.ndarray) -> None:
         n = min(N_ARM, self.model.nq)
         self.data.qpos[:] = 0.0
         self.data.qpos[:n] = np.asarray(q, float)[:n]
         self._mj.mj_kinematics(self.model, self.data)
+
+    def site_pos(self, q: np.ndarray) -> np.ndarray:
+        """Position (m) of the site in the model's base/world frame for arm joints q[:6]."""
+        self._set_q(q)
         return self.data.site_xpos[self.site_id].copy()
+
+    def body_id(self, name: str) -> int:
+        bid = self._mj.mj_name2id(self.model, self._mj.mjtObj.mjOBJ_BODY, name)
+        if bid < 0:
+            raise ValueError(f"body {name!r} not in model")
+        return bid
+
+    def body_pose(self, q: np.ndarray, name: str) -> tuple[np.ndarray, np.ndarray]:
+        """(position (3,), rotation (3,3)) of a body frame in the base/world frame."""
+        self._set_q(q)
+        bid = self.body_id(name)
+        return self.data.xpos[bid].copy(), self.data.xmat[bid].reshape(3, 3).copy()
+
+    def all_body_poses(self, q: np.ndarray) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+        """Poses of every named body (except world) for the rerun twin."""
+        self._set_q(q)
+        out = {}
+        for bid in range(1, self.model.nbody):
+            name = self._mj.mj_id2name(self.model, self._mj.mjtObj.mjOBJ_BODY, bid)
+            out[name] = (self.data.xpos[bid].copy(), self.data.xmat[bid].reshape(3, 3).copy())
+        return out
 
 
 class SafetyFilter:

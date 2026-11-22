@@ -125,3 +125,29 @@ handling and the socket authority check. `scripts/arm_supervisor.py --sim
 --no-ui --unlock ...` plus `arm_client.py` is the integration test; it was
 run on 2026-11-22 (refusals, float, scripted, active watchdog, bad trajectory
 clamped, SIGTERM shutdown).
+
+## Camera stream and the shared timeline
+
+`scripts/camera_stream.py` is a separate process (it never touches the arm):
+ZED X Nano frames -> AprilTag detections -> `camera.jsonl` in the **supervisor's
+session folder** when the supervisor is running (it asks the socket), else in
+`data/cam_<timestamp>/`. Each line carries the Jetson receive time, the ZED
+image timestamp, detector latency and per tag the translation and rotation in
+the optical frame. `camera_info.json` holds the intrinsics and tag settings.
+`--source fake` is a synthetic moving tag for tests on the laptop.
+
+The supervisor logs the camera pose from forward kinematics every tick
+(`cam_pos`, `cam_quat_xyzw` in `state.jsonl`), using `camera:` in
+`configs/arm.yaml`: body `gripper` (the wrist flange) plus a PLACEHOLDER
+flange-to-camera transform until the mount exists.
+
+rerun: `arm_supervisor.py --rerun` serves the viewer (3D arm from the MuJoCo
+meshes, joint and hold-error plots, camera frustum, grasp site) and
+`camera_stream.py --rerun` joins the same recording (image with detections in
+the frustum, tag points in 3D, latency plots). Forward ports 9090 and 9876 and
+open the URL the supervisor prints. Without a supervisor the camera stream
+serves its own viewer.
+
+Tags without a printer: `python scripts/make_tag.py --id 7 --px 700` writes a
+tag36h11 PNG; show it full-screen, measure the black square's edge, set
+`tags.size_m` in `configs/default.yaml`.

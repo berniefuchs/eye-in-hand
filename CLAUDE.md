@@ -64,10 +64,10 @@ in simulation first (`--sim`, i2rt's MuJoCo model; laptop venv has i2rt+MuJoCo).
 ## Repo layout
 
 ```
-eih/            camera.py (ZED), tags.py (AprilTags), config.py,
-                arm.py (i2rt robot), arm_safety.py, arm_modes.py, arm_supervisor.py
+eih/            camera.py (ZED), tags.py (AprilTags), config.py, frames.py,
+                arm.py (i2rt robot), arm_safety.py (+FK), arm_modes.py, arm_supervisor.py, rerun_arm.py
 configs/        default.yaml (camera, tags, arm channel), arm.yaml (supervisor limits), trajectories/
-scripts/        camera_tag_test.py, arm_supervisor.py, arm_client.py, arm_read_test.py
+scripts/        camera_tag_test.py, camera_stream.py, make_tag.py, arm_supervisor.py, arm_client.py, arm_replay.py
 tools/          gs_usb/ (USB-CAN driver build), can/ (udev + sudoers)
 tests/          pytest (safety filter, trajectories, UI keys)
 data/           logs, frames, recordings (gitignored); run/ holds the socket (gitignored)
