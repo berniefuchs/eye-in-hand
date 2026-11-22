@@ -1,0 +1,2 @@
+# Persistent name for the i2rt YAM's CANable 2 adapter (gs_usb). Fill in the serial.
+SUBSYSTEM=="net", ACTION=="add", ATTRS{idVendor}=="1d50", ATTRS{idProduct}=="606f", ATTRS{serial}=="FILL_IN_SERIAL", NAME="can_yam"

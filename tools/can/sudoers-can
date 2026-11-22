@@ -1,0 +1,3 @@
+# Allow bernie to bring the arm's CAN interface up/down without a password.
+# Install: sudo install -m 0440 tools/can/sudoers-can /etc/sudoers.d/can && sudo visudo -c
+bernie ALL=(root) NOPASSWD: /usr/sbin/ip link set can1 *

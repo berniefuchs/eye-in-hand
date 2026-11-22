@@ -28,3 +28,11 @@ rerun:
 
 logging:
   data_dir: data          # gitignored; rsync'd back to the laptop
+
+arm:
+  # i2rt YAM over SocketCAN. On the club Jetson the on-board controller is can0,
+  # so the CANable USB adapter comes up as can1 (see tools/can/ for a persistent name).
+  can_channel: can1
+  bitrate: 1000000
+  arm_type: YAM             # i2rt.robots.utils.ArmType
+  gripper_type: LINEAR_4310 # i2rt.robots.utils.GripperType; TODO confirm on the real arm
