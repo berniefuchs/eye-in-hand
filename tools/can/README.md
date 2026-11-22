@@ -23,8 +23,7 @@ sudo install -m 0440 tools/can/sudoers-can /etc/sudoers.d/can && sudo visudo -c
 ## Optional: persistent name keyed on the adapter's USB serial
 
 `90-can-yam.rules` renames the adapter to `can_yam` regardless of enumeration
-order. Fill in the serial from `udevadm info -a -p /sys/class/net/can1 | grep serial`,
-then:
+order. The serial (005F0033594E501820313332) is already filled in. Then:
 
 ```bash
 sudo install -m 0644 tools/can/90-can-yam.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
