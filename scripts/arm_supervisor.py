@@ -17,6 +17,7 @@ Other scripts talk to it with scripts/arm_client.py over run/arm.sock; they can 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import threading
 import time
@@ -287,6 +288,10 @@ def main() -> int:
         return 2
     if args.viewer and not args.sim:
         print("Refusing: --viewer is for simulation only.")
+        return 2
+    if args.viewer and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        print("Refusing: --viewer needs a display (DISPLAY/WAYLAND_DISPLAY unset). The MuJoCo window opens on the "
+              "laptop in WSL, not over SSH on the Jetson; see ARM.md. Run without --viewer for the terminal UI only.")
         return 2
 
     cfg = load_config(args.config)
