@@ -114,6 +114,42 @@ def check_device_access() -> list[str]:
     return problems
 
 
+def rtcpu_fault_count() -> int | None:
+    """Number of camera-coprocessor fault lines in this boot's kernel log (0 = clean).
+
+    On this Jetson (SDK 5.5 / driver 1.4.4, see SETUP.md) a capture error can wedge the
+    RTCPU; after that every camera open fails until a reboot. Needs journal read access
+    (group systemd-journal); returns None if the journal cannot be read.
+    """
+    import subprocess
+
+    try:
+        out = subprocess.run(["journalctl", "-k", "-b", "--no-pager", "-q"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not out:
+        return None
+    import re
+
+    pat = re.compile(r"IVC .*failed|RTCPU gone|RCE WATCHDOG|RTCPU is in a bad", re.IGNORECASE)
+    return sum(1 for line in out.splitlines() if pat.search(line))
+
+
+def capture_preflight(min_daemon_age_s: float = 60.0) -> list[str]:
+    """Problems that make a ZED open on this Jetson pointless or harmful (empty list = go)."""
+    problems = check_device_access()
+    faults = rtcpu_fault_count()
+    if faults:
+        problems.append(f"camera coprocessor (RTCPU) has {faults} fault lines in this boot's kernel log: "
+                        f"reboot the Jetson before opening a camera again (SETUP.md)")
+    age = argus_daemon_age_s()
+    if age is None:
+        problems.append("nvargus-daemon is not running")
+    elif age < min_daemon_age_s:
+        problems.append(f"nvargus-daemon restarted {age:.0f}s ago; wait until it is {min_daemon_age_s:.0f}s old")
+    return problems
+
+
 def argus_daemon_age_s() -> float | None:
     """Seconds since NVIDIA's nvargus-daemon (the GMSL2 capture service) started.
 

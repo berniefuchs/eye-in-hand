@@ -31,7 +31,7 @@ import numpy as np
 # Allow running as `python scripts/camera_tag_test.py` without installing eih.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from eih.camera import Frame, ZedCamera, argus_daemon_age_s, check_device_access, list_cameras  # noqa: E402
+from eih.camera import Frame, ZedCamera, argus_daemon_age_s, check_device_access, list_cameras, rtcpu_fault_count  # noqa: E402
 from eih.config import data_dir, load_config  # noqa: E402
 from eih.tags import TagDetection, TagDetector, draw_detections, to_gray  # noqa: E402
 
@@ -185,6 +185,9 @@ def main() -> int:
         time.sleep(wait)
 
     problems = check_device_access()
+    faults = rtcpu_fault_count()
+    if faults:
+        problems.append(f"camera coprocessor (RTCPU) has {faults} fault lines in this boot's kernel log: reboot the Jetson before opening a camera again")
     if problems:
         print("[error] device access problems; the SDK cannot open the camera until these are fixed:")
         for msg in problems:

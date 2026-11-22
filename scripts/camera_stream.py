@@ -31,7 +31,7 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from eih.camera import Frame, Intrinsics  # noqa: E402
+from eih.camera import Frame, Intrinsics, capture_preflight  # noqa: E402
 from eih.config import data_dir, load_config  # noqa: E402
 from eih.frames import matrix_to_quat_xyzw  # noqa: E402
 from eih.tags import TagDetection, TagDetector, draw_detections, to_gray  # noqa: E402
@@ -201,7 +201,22 @@ def main() -> int:
         session = data_dir(cfg) / f"cam_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
     session.mkdir(parents=True, exist_ok=True)
 
-    cam = open_source(args, cam_cfg)
+    if args.source == "zed":
+        problems = capture_preflight()
+        if problems:
+            print("[error] not opening the camera:")
+            for m in problems:
+                print(f"  - {m}")
+            return 2
+    try:
+        cam = open_source(args, cam_cfg)
+    except RuntimeError as e:
+        # a failed sl.Camera.open() leaves an object whose deallocation segfaults (pyzed 5.5)
+        print(f"[error] {e}\n[hint] check: journalctl -k -b | grep -ciE 'IVC .*failed|RTCPU'  -> if > 0, reboot before retrying")
+        sys.stdout.flush()
+        import os
+
+        os._exit(1)
     intr: Intrinsics = cam.intrinsics
     (session / "camera_info.json").write_text(json.dumps({
         "jetson_time": jetson_stamp(), "source": args.source, "serial": getattr(cam, "serial", None), "model": getattr(cam, "model", None),
