@@ -232,3 +232,12 @@ data/*
 *.rrd
 __pycache__/
 .ipynb_checkpoints/
+# out-of-tree kernel module build (tools/gs_usb)
+tools/gs_usb/gs_usb.c
+tools/gs_usb/*.ko
+tools/gs_usb/*.o
+tools/gs_usb/*.mod
+tools/gs_usb/*.mod.c
+tools/gs_usb/.*.cmd
+tools/gs_usb/Module.symvers
+tools/gs_usb/modules.order
