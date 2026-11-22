@@ -154,6 +154,11 @@ FAILURE: HALTING`, `Camera RTCPU gone bad! restoring it immediately`). The
 kernel had logged no RTCPU/IVC fault at all during the two successful opens
 after the clean boot; faults began with the first wedge at 17:10 and the RTCPU
 never fully recovered (`ivc channel driver missing` after every restore).
+Third incident 2026-11-22 18:11: the *second* camera open of a clean boot (the first,
+ten minutes earlier, was fine) panicked the RCE watchdog again and restarted
+`nvargus-daemon`; no kill, no crash, nothing else running. So the fault is not
+only triggered by interrupted opens. The camera scripts now check the kernel log
+and refuse to open after a fault (`eih.camera.capture_preflight`).
 **Rule: after any RTCPU/IVC fault in `journalctl -k`, reboot the Jetson before
 opening a camera again.** Check with:
 `journalctl -k -b --no-pager | grep -ciE "IVC .*failed|RTCPU|RCE WATCHDOG"` (0 = clean).

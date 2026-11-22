@@ -16,5 +16,10 @@ driver package, and a reboot; about 30 minutes of downtime. ROS 2 Jazzy plans
 are unaffected. The driver stays the `L4T39.2.0` build Stereolabs ships for
 JetPack 7.2.x.
 
+**Update 2026-11-22:** a third incident on a clean boot, with nothing else running:
+the second camera open of the session panicked the camera coprocessor firmware
+(RCE watchdog) and the Argus daemon restarted. Each incident costs a reboot of
+the shared board. The scripts now refuse to open a camera after a fault.
+
 **If no:** we keep working with one camera open at a time and accept occasional
 restarts, but the risk of another board crash remains.
