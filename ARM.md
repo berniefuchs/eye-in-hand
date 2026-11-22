@@ -85,8 +85,11 @@ python scripts/arm_client.py mode scripted      # only if the operator pressed S
 python scripts/arm_client.py hold
 ```
 
-In the MuJoCo viewer, double-click a link and ctrl-drag to apply a force; in
-float mode the simulated arm reacts, in hold it does not.
+In the MuJoCo viewer, double-click a link, then Ctrl + right-drag applies a
+force (Ctrl + left-drag a torque); in float mode the simulated arm yields and
+settles (simulated joint damping `sim_joint_damping` stands in for real
+friction), in hold it does not react. Simulation-only artifact: the gripper
+slide is not held in float and drifts closed; the real gripper stays put.
 
 ## Simulation start pose and replay
 

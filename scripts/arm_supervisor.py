@@ -36,8 +36,13 @@ KEY_MODE = {"h": "hold", "f": "float", "s": "scripted", "a": "active", "p": "par
 KEY_UNLOCK = {"H": "hold", "F": "float", "S": "scripted", "A": "active", "P": "park"}
 
 
-def build_sim_robot(arm_cfg: dict[str, Any], start_pose: list[float] | None) -> Any:
-    """Simulated YAM, teleported to start_pose (6 arm joints + gripper) if given."""
+def build_sim_robot(arm_cfg: dict[str, Any], start_pose: list[float] | None, joint_damping: float = 1.0) -> Any:
+    """Simulated YAM with its physics thread running, teleported to start_pose (6 arm joints + gripper).
+
+    i2rt's constructor does not start SimRobot's physics loop, so without ``start_server``
+    float mode would simulate nothing. The model has no joint damping, so a pushed arm
+    would swing forever; ``joint_damping`` (N m s/rad) stands in for the real joints' friction.
+    """
     from i2rt.robots.get_robot import get_yam_robot
     from i2rt.robots.utils import ArmType, GripperType
 
@@ -48,11 +53,14 @@ def build_sim_robot(arm_cfg: dict[str, Any], start_pose: list[float] | None) -> 
         sim=True,
         zero_gravity_mode=False,
     )
+    with robot._lock:
+        robot._model.dof_damping[:6] = float(joint_damping)
+    q = np.asarray(robot.get_joint_pos(), float).copy()
     if start_pose:
-        q = np.zeros(robot.num_dofs())
         n = min(len(start_pose), len(q))
         q[:n] = np.asarray(start_pose, float)[:n]
-        robot.command_joint_pos(q)
+    robot.start_server()        # physics thread (grav-comp float); the next command pauses it
+    robot.command_joint_pos(q)  # hold the start pose
     return robot
 
 
@@ -61,7 +69,8 @@ def build_robot(args: argparse.Namespace, arm_cfg: dict[str, Any], sup_cfg: dict
         pose = sup_cfg.get("supervisor", {}).get("sim_start_pose")
         if args.sim_start_zero:
             pose = None
-        return RobotAdapter(build_sim_robot(arm_cfg, pose), is_sim=True)
+        damping = float(sup_cfg.get("supervisor", {}).get("sim_joint_damping", 1.0))
+        return RobotAdapter(build_sim_robot(arm_cfg, pose, damping), is_sim=True)
     from eih.arm import open_arm
 
     return RobotAdapter(open_arm(arm_cfg, hold_pose=True), is_sim=False)
