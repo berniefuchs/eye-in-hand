@@ -182,5 +182,9 @@ Sensor modes reported by Argus for the ZED X Nano: 1920x1200 @ 60, 960x600 @ 120
   `ping_motors.py` (enables and disables each motor, zero gains) -> the robot
   object (`get_yam_robot`, starts a control loop that holds the pose). The last
   two count as operating the arm: person at the bench, power cut in reach.
+- `ping_motors.py --channel can1` (2026-11-22, person at the bench): all seven
+  motors online, status "normal", MOSFET 24-26 C, rotor 23-24 C, bus errors 0.
+  Parked pose read during the ping (motor angles, rad): m1 -1.636, m2 -0.001,
+  m3 +0.001, m4 -0.086, m5 +0.036, m6 +0.072, gripper m7 -2.563.
 - Power supply: 24 V brick; i2rt's docs say "flip the supply switch". Use a
   switched power strip as the cut if the brick has no switch.
