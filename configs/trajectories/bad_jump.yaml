@@ -1,0 +1,6 @@
+# Deliberately bad: a 1 rad jump in 0.1 s on joint 2 (exceeds max step / velocity) and a dip through the table.
+name: bad_jump
+relative: true
+waypoints:
+  - { dq: [0.0, 1.0, 0.0, 0.0, 0.0, 0.0], duration_s: 0.1 }
+  - { dq: [0.0, 2.8, 0.0, 0.0, 0.0, 0.0], duration_s: 1.0 }

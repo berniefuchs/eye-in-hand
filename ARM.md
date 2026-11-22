@@ -1,0 +1,94 @@
+# Arm supervisor: how the YAM is operated
+
+One process owns the arm: `scripts/arm_supervisor.py`. It builds i2rt's robot
+object (real or MuJoCo simulation), runs a 50 Hz tick that asks the current
+*mode* for a joint target, passes it through the *safety filter*, sends it to
+i2rt, and logs everything. Other scripts talk to it through a Unix socket with
+`scripts/arm_client.py`.
+
+Modes are joint-position targets only; nothing here commands torque. The
+project rule stays: position/velocity commands, no torque control.
+
+## Authority model
+
+| who | can do |
+|---|---|
+| operator at the terminal UI | unlock/lock modes (H F S A P), enter any unlocked mode, hold (SPACE), quit |
+| `arm_client.py` (Claude over SSH, scripts) | status, load/preview trajectories, enter **unlocked** modes, stream velocities in active mode |
+| nobody over the socket | unlock a mode, quit, change limits |
+
+`hold` is always allowed. Every refusal is logged. On the real arm the
+supervisor refuses to start without `--i-am-at-the-bench`, and `--unlock` is
+accepted only with `--sim`.
+
+## Modes
+
+| mode | what the arm does | leaves it when |
+|---|---|---|
+| hold | PD hold of the pose at entry (i2rt `command_joint_pos`) | operator/client request |
+| float | gravity compensation only (i2rt grav-comp idle); guide it by hand; also for gripper-tip probing | request; any other mode re-holds at the current pose first |
+| scripted | min-jerk interpolation through the waypoints of a loaded YAML trajectory (see `configs/trajectories/`) | finished -> hold; request |
+| active | an external controller streams joint velocities (`velocity` command); integrated at tick rate | watchdog: no command for `watchdog_s` (0.25 s, 1 s grace after entry) -> hold |
+| park | scripted move to `park_pose` (default: the pose found at startup) | finished -> hold |
+
+Quit (`q`, then `y`) disables the motors where the arm is. Park first if it
+is not resting on its support: a disabled YAM drops.
+
+## Safety filter (`eih/arm_safety.py`)
+
+Applied to every target, every tick, in this order:
+1. joint limits = model range minus `joint_limit_margin_rad`; a joint that already sits outside the band may stay there but not move further out (the parked YAM sits exactly on the lower range of joints 2 and 3);
+2. maximum change per tick (`max_step_rad`) and maximum joint velocity (`max_joint_vel_rad_s`);
+3. workspace box for the grasp site, checked with MuJoCo forward kinematics on i2rt's own model; a violating target is refused and the arm holds where it is.
+
+The gripper value passes through untouched. All limits live in `configs/arm.yaml`.
+
+## Logs
+
+`data/arm_<timestamp>[_sim]/state.jsonl` (one line per tick: Jetson time,
+mode, q, commanded q, grasp-site position, safety events) and `events.jsonl`
+(mode changes, unlocks, refusals, loads, previews, errors, signals). Same
+clock and conventions as the camera logs.
+
+## Running
+
+Simulation on the laptop (WSL, venv with i2rt + MuJoCo, see SETUP.md):
+
+```bash
+python scripts/arm_supervisor.py --sim --viewer                       # UI in this terminal + MuJoCo window
+python scripts/arm_supervisor.py --sim --no-ui --unlock float,scripted  # headless, for automated tests
+```
+
+Real arm on the Jetson, in tmux, with a person at the bench:
+
+```bash
+sudo ip link set can1 up type can bitrate 1000000     # once per boot/replug (sudoers rule allows it)
+python scripts/arm_supervisor.py --i-am-at-the-bench
+```
+
+Client, from any other shell (or over SSH):
+
+```bash
+python scripts/arm_client.py status
+python scripts/arm_client.py load configs/trajectories/wiggle_j2.yaml
+python scripts/arm_client.py preview            # safety report for the loaded trajectory, sends nothing
+python scripts/arm_client.py mode scripted      # only if the operator pressed S
+python scripts/arm_client.py hold
+```
+
+In the MuJoCo viewer, double-click a link and ctrl-drag to apply a force; in
+float mode the simulated arm reacts, in hold it does not.
+
+## Evaluation after a session
+
+From `state.jsonl`: tracking error (q vs q_cmd), peak joint velocity, drift
+in hold and float, tick jitter, safety interventions per mode. The
+`preview` report gives the same numbers for a trajectory before it runs.
+
+## Tests
+
+`pytest tests/` covers the safety filter, trajectory sampling, the UI key
+handling and the socket authority check. `scripts/arm_supervisor.py --sim
+--no-ui --unlock ...` plus `arm_client.py` is the integration test; it was
+run on 2026-11-22 (refusals, float, scripted, active watchdog, bad trajectory
+clamped, SIGTERM shutdown).

@@ -52,16 +52,28 @@ must start from an explicit confirmation flag, and must keep i2rt's motor
 timeout enabled. Camera and estimator scripts must never import or call the
 arm interface.
 
+## Arm interface (see ARM.md)
+
+The arm is operated only through `scripts/arm_supervisor.py` (one owner of the
+CAN bus, modes hold/float/scripted/active/park, safety filter, logs) and
+`scripts/arm_client.py` over `run/arm.sock`. Modes must be unlocked by the
+operator in the supervisor's UI; the client can only enter unlocked modes.
+Claude uses the client, never the robot object directly. Everything is tested
+in simulation first (`--sim`, i2rt's MuJoCo model; laptop venv has i2rt+MuJoCo).
+
 ## Repo layout
 
 ```
-eih/            Python package (camera.py: ZED access; tags.py: AprilTags; config.py)
-configs/        YAML configs (default.yaml: tag family/size, camera serial/res/fps)
-scripts/        runnable entry points (camera_tag_test.py, ...)
-data/           logs, frames, recordings (gitignored)
+eih/            camera.py (ZED), tags.py (AprilTags), config.py,
+                arm.py (i2rt robot), arm_safety.py, arm_modes.py, arm_supervisor.py
+configs/        default.yaml (camera, tags, arm channel), arm.yaml (supervisor limits), trajectories/
+scripts/        camera_tag_test.py, arm_supervisor.py, arm_client.py, arm_read_test.py
+tools/          gs_usb/ (USB-CAN driver build), can/ (udev + sudoers)
+tests/          pytest (safety filter, trajectories, UI keys)
+data/           logs, frames, recordings (gitignored); run/ holds the socket (gitignored)
 paper/          the write-up
 setup.sh        idempotent Jetson setup (uv venv, pyzed, i2rt, smoke test)
-SETUP.md        versions, connection, isolation rules, admin TODOs
+SETUP.md        versions, connection, isolation rules, admin TODOs; ARM.md: arm operation
 ```
 
 ## Coding conventions

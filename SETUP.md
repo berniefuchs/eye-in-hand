@@ -188,3 +188,16 @@ Sensor modes reported by Argus for the ZED X Nano: 1920x1200 @ 60, 960x600 @ 120
   m3 +0.001, m4 -0.086, m5 +0.036, m6 +0.072, gripper m7 -2.563.
 - Power supply: 24 V brick; i2rt's docs say "flip the supply switch". Use a
   switched power strip as the cut if the brick has no switch.
+
+## Laptop (WSL) simulation venv
+
+The arm supervisor runs against i2rt's MuJoCo model on the laptop (WSLg shows
+the viewer window). One-time setup in WSL:
+
+```bash
+git clone https://github.com/i2rt-robotics/i2rt.git ~/i2rt && git -C ~/i2rt checkout 234d895   # same commit as the Jetson
+cd ~/projects/eye-in-hand && uv venv --python 3.12 --seed .venv && uv pip install -e ~/i2rt -e . pytest
+.venv/bin/python scripts/arm_supervisor.py --sim --viewer
+```
+
+pyzed is not available here; camera scripts still run only on the Jetson.

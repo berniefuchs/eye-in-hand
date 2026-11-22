@@ -241,3 +241,4 @@ tools/gs_usb/*.mod.c
 tools/gs_usb/.*.cmd
 tools/gs_usb/Module.symvers
 tools/gs_usb/modules.order
+run/

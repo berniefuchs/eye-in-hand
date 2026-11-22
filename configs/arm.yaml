@@ -1,0 +1,28 @@
+# Arm supervisor configuration (i2rt YAM). SI units: rad, rad/s, m, s.
+
+supervisor:
+  tick_rate_hz: 50          # mode tick + safety filter + logging rate
+  socket: run/arm.sock      # Unix socket for scripts/arm_client.py (relative to repo root)
+  log_dir: data             # session logs go to <log_dir>/arm_<timestamp>/
+  watchdog_s: 0.25          # active mode: no fresh command within this -> hold
+  active_grace_s: 1.0       # active mode: time allowed for the first command after entering
+  read_fail_limit: 5        # consecutive failed joint reads -> hold + error
+  park_move_s: 4.0          # duration of the park motion
+  park_pose: null           # 6 joint angles (rad); null = the pose found at startup
+
+safety:
+  joint_limit_margin_rad: 0.05     # inside the model's joint range
+  max_step_rad: 0.02               # per tick, per joint  (0.02 rad @ 50 Hz = 1 rad/s)
+  max_joint_vel_rad_s: 1.0
+  workspace_box_m:                 # allowed region for the grasp site, base frame
+    x: [-0.75, 0.75]
+    y: [-0.75, 0.75]
+    z: [0.02, 0.90]
+  ee_site: grasp_site              # site in i2rt's YAM model used for the box check
+
+modes:
+  float_kd_scale: 1.0              # reserved; i2rt's grav-comp kd is used as is
+  scripted_dir: configs/trajectories
+
+ui:
+  refresh_hz: 10

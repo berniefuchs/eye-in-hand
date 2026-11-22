@@ -1,0 +1,6 @@
+# Small scripted motion: joint 2 up 0.15 rad and back, relative to the pose at start.
+name: wiggle_j2
+relative: true
+waypoints:
+  - { dq: [0.0, 0.15, 0.0, 0.0, 0.0, 0.0], duration_s: 2.0 }
+  - { dq: [0.0, 0.00, 0.0, 0.0, 0.0, 0.0], duration_s: 2.0 }
