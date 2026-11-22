@@ -32,9 +32,10 @@ accepted only with `--sim`.
 | park | scripted move to `park_pose` (default: the pose found at startup) | finished -> hold |
 
 Quit: `q` then `p` parks, then does a *soft landing*: the arm joints' hold
-gains ramp to zero over `soft_landing_s` (3 s) while the tick keeps holding, so
-the arm sinks onto its support under gravity compensation instead of dropping
-when the motors switch off; then `settle_s` of zero torque, the resting pose is
+gains **and the gravity-compensation factor** ramp to zero over
+`soft_landing_s` (3 s) while the tick keeps holding, so the support takes the
+arm's weight gradually (measured 2026-11-22: i2rt's feedforward lifts the parked
+arm about 1 degree off its support, so ramping only the gains did nothing); then `settle_s` of zero torque, the resting pose is
 read and logged (`rest_pose` event, also printed at exit), and the motors go
 off. `q` then `s` does the soft landing from wherever the arm is (only sensible
 on a support). `q` then `y` switches the motors off immediately (the arm drops

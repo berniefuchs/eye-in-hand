@@ -198,20 +198,31 @@ class ArmSupervisor:
                 self._set_mode(FloatMode(), "float", self.q)
             time.sleep(self.soft_landing_s)
             return
+        # Measured on the real YAM (2026-11-22): ramping only kp/kd changes nothing, because
+        # i2rt's gravity feedforward slightly over-compensates at the park pose and lifts the
+        # arm ~1 deg off its support. The feedforward is what has to fade, so the support takes
+        # the load gradually; the PD gains fade with it and some damping stays until the end.
         kp0 = np.asarray(robot._kp, float).copy()
         kd0 = np.asarray(robot._kd, float).copy()
+        g0 = np.asarray(robot.gravity_comp_factor, float).copy()
         for i in range(1, n + 1):
             alpha = 1.0 - i / n
             kp = kp0.copy()
             kd = kd0.copy()
+            g = g0.copy()
             kp[:N_ARM] *= alpha
-            kd[:N_ARM] *= max(alpha, 0.2)        # keep some damping until the end
+            kd[:N_ARM] *= max(alpha, 0.3)        # keep damping while the arm sinks
+            g[:N_ARM] *= alpha
+            robot.gravity_comp_factor = g      # applied by i2rt's loop every cycle
             robot.update_kp_kd(kp, kd)         # the hold tick re-sends the target with the new gains
             time.sleep(self.dt)
-        kd = kd0.copy()
-        kd[:N_ARM] = 0.0
         kp = kp0.copy()
+        kd = kd0.copy()
+        g = g0.copy()
         kp[:N_ARM] = 0.0
+        kd[:N_ARM] = 0.0
+        g[:N_ARM] = 0.0
+        robot.gravity_comp_factor = g
         robot.update_kp_kd(kp, kd)
         time.sleep(self.dt * 2)
 

@@ -12,6 +12,7 @@ class FakeRealRobot:
     def __init__(self):
         self._kp = np.array([10.0] * 6 + [5.0])
         self._kd = np.array([1.0] * 6 + [0.5])
+        self.gravity_comp_factor = np.ones(7)
         self.q = np.array([-1.6, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0])
         self.log = []
         self.xml_path = None
@@ -20,7 +21,9 @@ class FakeRealRobot:
     def get_joint_pos(self): return self.q.copy()
     def command_joint_pos(self, q): self.log.append(("cmd", np.asarray(q).copy()))
     def enter_gravity_comp_idle(self): self.log.append(("float", None))
-    def update_kp_kd(self, kp, kd): self._kp, self._kd = kp.copy(), kd.copy(); self.log.append(("gains", (kp.copy(), kd.copy())))
+    def update_kp_kd(self, kp, kd):
+        self._kp, self._kd = kp.copy(), kd.copy()
+        self.log.append(("gains", (kp.copy(), kd.copy(), np.asarray(self.gravity_comp_factor).copy())))
     def enter_zero_torque_idle(self): self.log.append(("zero_torque", None))
     def close(self): self.log.append(("close", None))
 
@@ -57,6 +60,10 @@ def test_soft_landing_ramps_gains_then_zero_torque_then_close(tmp_path):
     kps = [g[0][:6].max() for g in gains]
     assert kps[0] < 10.0 and all(a >= b for a, b in zip(kps, kps[1:])) and kps[-1] == 0.0   # monotone ramp to zero
     assert all(g[0][6] == 5.0 for g in gains), "gripper gains untouched"
+    gs = [g[2][:6].max() for g in gains]
+    assert gs[0] < 1.0 and all(a >= b for a, b in zip(gs, gs[1:])) and gs[-1] == 0.0, "gravity comp ramps to zero"
+    assert all(g[2][6] == 1.0 for g in gains), "gripper gravity factor untouched"
+    assert min(g[1][:6].min() for g in gains[:-1]) >= 0.3, "damping stays until the end"
     assert kinds.index("zero_torque") < kinds.index("close")
     assert kinds.index("gains") < kinds.index("zero_torque")
     assert sup.rest_pose is not None and sup.mode_label == "idle"
