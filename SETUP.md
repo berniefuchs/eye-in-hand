@@ -104,8 +104,8 @@ rsync -avz jetson-hotspot:eye-in-hand/data/ ~/eye-in-hand-data/
 | `tmux` | keep sessions alive over the hotspot | DONE 2026-11-19 |
 | `can-utils` (`candump`, `cansend`) | debug the arm's CAN bus | DONE 2026-11-19 |
 | `build-essential`, `cmake`, `python3-dev` | compile ruckig, pupil-apriltags, lgpio from source (no aarch64 wheels) | present (checked by setup.sh) |
-| sudoers rule for `bernie`: `/etc/sudoers.d/can` from `tools/can/sudoers-can` (only `ip link set can1 *`) | bring the arm's CAN interface up without full sudo | DONE 2026-11-22 |
-| udev rule `tools/can/90-can-yam.rules` (names the CANable `can_yam`) | persistent interface name | installed 2026-11-22, not yet active (config still uses `can1`) |
+| sudoers rule for `bernie`: `/etc/sudoers.d/can` from `tools/can/sudoers-can` (only `ip link set can_yam *`) | bring the arm's CAN interface up without full sudo | reinstall needed after the rename to `can_yam` |
+| udev rule `tools/can/90-can-yam.rules` (names the CANable `can_yam`) | persistent interface name | active since the 2026-11-22 reboot; config uses `can_yam` |
 | `gs_usb.ko` built from `tools/gs_usb/` and installed to `/lib/modules/$(uname -r)/extra/` | NVIDIA's 6.8.12-tegra kernel ships no USB-CAN driver | DONE 2026-11-22; rebuild after a kernel update |
 | `sudo usermod -aG zed bernie` | `/usr/local/zed` is `drwxrwx--- rover:zed`, so only the `zed` group can load `libsl_zed.so`. | DONE 2026-11-19 |
 | `sudo usermod -aG imu bernie` (DONE 2026-11-19) | the ZED Link driver's udev rule (`/etc/udev/rules.d/99-imu.rules`: `SUBSYSTEM=="bmi_spsc", GROUP="imu", MODE="0660"`) makes the camera IMU nodes `/dev/spsc_bmi0/1` `root:imu`. Without the group, `Camera.open()` logs `Cannot open device /dev/spsc_bmi0: Permission denied` and fails with `CAMERA MOTION SENSORS NOT DETECTED`, even with `sensors_required=False`. Log out and back in afterwards. | TODO |
@@ -172,7 +172,7 @@ Sensor modes reported by Argus for the ZED X Nano: 1920x1200 @ 60, 960x600 @ 120
 
 - Adapter: CANable 2 (candlelight / gs_usb, USB id 1d50:606f, serial
   005F0033594E501820313332). The Orin's on-board controller is `can0`; the
-  adapter is `can1`. Bring-up: `sudo ip link set can1 up type can bitrate 1000000`.
+  adapter is `can_yam` (udev rule; `can1` without it). Bring-up: `sudo ip link set can_yam up type can bitrate 1000000`.
 - All seven DaMiao motors answered register reads over `can1`: joint motors
   ESC_ID 1..6, gripper ESC_ID 7, replies on MST_ID = ID + 16 (i2rt's `p16` mode).
 - `TIMEOUT` register = 8000 on every motor, which is the value i2rt's own

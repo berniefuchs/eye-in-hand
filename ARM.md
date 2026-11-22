@@ -78,7 +78,7 @@ python scripts/arm_supervisor.py --sim --no-ui --unlock float,scripted  # headle
 Real arm on the Jetson, in tmux, with a person at the bench:
 
 ```bash
-sudo ip link set can1 up type can bitrate 1000000     # once per boot/replug (sudoers rule allows it)
+sudo ip link set can_yam up type can bitrate 1000000  # once per boot/replug (sudoers rule allows it)
 python scripts/arm_supervisor.py --i-am-at-the-bench
 ```
 
