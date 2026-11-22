@@ -114,10 +114,22 @@ def supervisor_status(sock: Path) -> dict[str, Any] | None:
 # ---------------------------------------------------------------------------- rerun
 
 class CamRerun:
+    """rerun sink; image encoding and logging run in a worker thread so they never delay a detection.
+
+    The queue holds one item; a new frame replaces an unsent one (drop-oldest), so the
+    viewer lags at most one frame and the capture loop is never blocked.
+    """
+
     def __init__(self, intr: Intrinsics, rcfg: dict[str, Any], sup: dict[str, Any] | None) -> None:
+        import queue
+        import threading
+
         import rerun as rr
 
         self.rr = rr
+        self._q: queue.Queue = queue.Queue(maxsize=1)
+        self.dropped = 0
+        self._worker = threading.Thread(target=self._run, name="rerun_cam", daemon=True)
         self.scale = float(rcfg.get("image_scale", 0.5))
         self.every = int(rcfg.get("image_every", 2))
         self.jpeg = int(rcfg.get("jpeg_quality", 70))
@@ -139,8 +151,35 @@ class CamRerun:
                                                 principal_point=[intr.cx * self.scale, intr.cy * self.scale],
                                                 width=int(intr.width * self.scale), height=int(intr.height * self.scale),
                                                 image_plane_distance=0.15), static=True)
+        self._worker.start()
 
     def log(self, frame: Frame, dets: list[TagDetection], latency_s: float) -> None:
+        """Hand the frame to the worker; never blocks the capture loop."""
+        import queue
+
+        item = (frame, dets, latency_s)
+        try:
+            self._q.put_nowait(item)
+        except queue.Full:
+            try:
+                self._q.get_nowait()
+                self.dropped += 1
+            except queue.Empty:
+                pass
+            try:
+                self._q.put_nowait(item)
+            except queue.Full:
+                self.dropped += 1
+
+    def _run(self) -> None:
+        while True:
+            frame, dets, latency_s = self._q.get()
+            try:
+                self._log_now(frame, dets, latency_s)
+            except Exception:
+                pass
+
+    def _log_now(self, frame: Frame, dets: list[TagDetection], latency_s: float) -> None:
         import cv2
 
         rr = self.rr
@@ -274,7 +313,8 @@ def main() -> int:
     finally:
         cam.close()
         if lat:
-            print(f"[{jetson_stamp()}] stopped: {n} frames, {n_fail} failed grabs, detect median {np.median(lat) * 1e3:.1f} ms; log {session / 'camera.jsonl'}")
+            extra = f", rerun frames dropped {sink.dropped}" if sink is not None else ""
+            print(f"[{jetson_stamp()}] stopped: {n} frames, {n_fail} failed grabs, detect median {np.median(lat) * 1e3:.1f} ms{extra}; log {session / 'camera.jsonl'}")
     return 0
 
 
