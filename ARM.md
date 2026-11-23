@@ -156,3 +156,25 @@ serves its own viewer.
 Tags without a printer: `python scripts/make_tag.py --id 7 --px 700` writes a
 tag36h11 PNG; show it full-screen, measure the black square's edge, set
 `tags.size_m` in `configs/default.yaml`.
+
+## Estimation pipeline (simulated and real sessions alike)
+
+- `eih/estimators.py`: measurement model (pixel -> bearing, size -> range), the
+  gradient line-of-sight observer, the least-squares observer with bounded-gain
+  forgetting, the EKF baseline, and `synthesize` for unit tests. Derivations and
+  the Lyapunov arguments are in the module docstring.
+- `eih/sim_camera.py`: synthetic camera projecting a known tag through the FK
+  camera pose and the Nano's intrinsics, with pixel noise and visibility.
+- `scripts/sim_camera_from_session.py <session> --tag-pos x y z`: writes
+  `camera.jsonl`, `camera_info.json` and `truth.json` for a session from its
+  logged camera poses, i.e. what the camera would have seen.
+- `eih/session.py`: `Session.load(dir).measurements()` joins `state.jsonl` and
+  `camera.jsonl` (camera pose interpolated at the image timestamp).
+- `scripts/eval_session.py <session> [--bearing-only]`: runs all estimators,
+  prints final error, time to converge and the EKF's NEES against `truth.json`
+  or `--truth`.
+
+First simulated result (2026-11-23, `sweep_j1` from the parked pose, 1 px noise):
+with range all three converge (least-squares observer in 2.5 s); bearing-only
+none do, because a base-joint sweep from the folded pose moves the camera only
+5 cm at 0.5 m: experiments need an extended start pose for real parallax.

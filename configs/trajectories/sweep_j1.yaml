@@ -1,0 +1,7 @@
+# Lateral camera sweep: base joint +-0.15 rad (the wrist camera moves sideways on an arc), 8 s.
+name: sweep_j1
+relative: true
+waypoints:
+  - { dq: [ 0.15, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.0 }
+  - { dq: [-0.15, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 4.0 }
+  - { dq: [ 0.00, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.0 }
