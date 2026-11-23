@@ -17,6 +17,7 @@ dependencies = [
     "pupil-apriltags>=1.0.4",
     "pyyaml>=6.0",
     "rerun-sdk>=0.32",
+    "matplotlib>=3.8",
 ]
 # pyzed (ZED SDK Python API) and i2rt (YAM arm) are installed by setup.sh,
 # not resolved from PyPI. See SETUP.md.

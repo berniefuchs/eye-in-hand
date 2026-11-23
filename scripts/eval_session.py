@@ -21,7 +21,8 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from eih.estimators import EKF, LeastSquaresObserver, NonlinearObserver  # noqa: E402
+from eih.estimators import EKF, EKFNoise, LeastSquaresObserver, NonlinearObserver  # noqa: E402
+from eih.sim_camera import range_sigma  # noqa: E402
 from eih.session import Session  # noqa: E402
 
 
@@ -39,7 +40,12 @@ def evaluate(session: Session, p0: np.ndarray, truth: np.ndarray | None, use_ran
     if not ms:
         raise SystemExit("no measurements with a camera pose in this session")
     intr = session.intrinsics
-    ests = [NonlinearObserver(p0, intr), LeastSquaresObserver(p0, intr), EKF(p0, intr, P0=0.25)]
+    sigma_px = float(session.camera_info.get("sigma_px", 1.0))
+    tag_size = float(session.camera_info.get("tag_size_m", 0.08) or 0.08)
+    dist0 = float(ms[0].range_m) if ms[0].range_m else 0.5
+    e0 = float(np.linalg.norm(p0 - truth)) if truth is not None else 0.25
+    noise = EKFNoise(sigma_px=sigma_px, sigma_range=range_sigma(dist0, sigma_px, intr.fx, tag_size))
+    ests = [NonlinearObserver(p0, intr), LeastSquaresObserver(p0, intr), EKF(p0, intr, P0=max(e0, 0.05)**2, noise=noise)]
     t = np.array([m.t for m in ms])
     out = {"n_measurements": len(ms), "duration_s": float(t[-1] - t[0]), "use_range": use_range, "estimators": {}}
     for est in ests:

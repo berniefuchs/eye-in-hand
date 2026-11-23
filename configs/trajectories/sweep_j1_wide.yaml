@@ -1,0 +1,7 @@
+# Lateral sweep from the extended pose: base joint +-0.2 rad = +-11 cm camera travel, 8 s.
+name: sweep_j1_wide
+relative: true
+waypoints:
+  - { dq: [ 0.2, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.0 }
+  - { dq: [-0.2, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 4.0 }
+  - { dq: [ 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.0 }

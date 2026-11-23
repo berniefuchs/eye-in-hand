@@ -178,3 +178,23 @@ First simulated result (2026-11-23, `sweep_j1` from the parked pose, 1 px noise)
 with range all three converge (least-squares observer in 2.5 s); bearing-only
 none do, because a base-joint sweep from the folded pose moves the camera only
 5 cm at 0.5 m: experiments need an extended start pose for real parallax.
+
+## Simulated experiments (`scripts/sim_experiment.py`)
+
+`configs/experiments.yaml` defines the extended start pose `[0, 2.2, 1.8, 0, 0, 0]`
+(camera 0.57 m out, 0.22 m up, looking forward-down at a tag 0.45 m ahead on the
+table), the conditions (static hold, lateral `sweep_j1_wide`, radial `reach_j2j3`),
+the pixel noise, the initial-error magnitude and the number of seeds. The camera
+path is produced by the same trajectory sampler, safety filter and FK the
+supervisor uses (kinematic fast path); `--sessions` additionally records one real
+supervisor session per condition (replay with `arm_replay.py`, view with
+`--sim --viewer --sim-start-pose ...`). Outputs: `data/sim_results/<ts>/results.md`,
+`results.json`, `camera_paths.png`, `convergence.png`.
+
+Result 2026-11-23 (20 seeds, 1 px noise, 25 cm initial error): with range every
+estimator converges in every condition (EKF 1.4 s, least-squares observer 1.9 s,
+gradient observer 2.5 s to 1 cm; EKF NEES 1.0). Bearing-only, a static camera
+and a radial motion leave the range unobservable (all ~12 cm error = the
+along-ray part of the initial error); only the lateral sweep (23 cm across the
+line of sight) makes progress: least-squares observer ~1.7 cm, EKF ~6 cm with
+NEES > 400 (overconfident), gradient observer too slow in 12 s.

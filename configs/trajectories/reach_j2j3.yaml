@@ -1,0 +1,9 @@
+# Radial sweep from the extended pose [0, 2.2, 1.8, 0, 0, 0]: shoulder and elbow move together
+# (ratio 0.87:1 from the camera Jacobian there) so the camera travels ~10 cm along its optical
+# axis per 0.46 rad of elbow motion with ~2 cm sideways drift. +-10 cm, 8 s.
+name: reach_j2j3
+relative: true
+waypoints:
+  - { dq: [0.0,  0.40,  0.46, 0.0, 0.0, 0.0], duration_s: 2.0 }
+  - { dq: [0.0, -0.40, -0.46, 0.0, 0.0, 0.0], duration_s: 4.0 }
+  - { dq: [0.0,  0.00,  0.00, 0.0, 0.0, 0.0], duration_s: 2.0 }

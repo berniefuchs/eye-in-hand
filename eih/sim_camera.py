@@ -31,6 +31,12 @@ class Tag:
         return self.pos + local @ self.R.T
 
 
+def range_sigma(dist_m: float, sigma_px: float, fx: float, tag_size_m: float) -> float:
+    """Depth noise of a size-based / planar-PnP range at a given distance (same model as SyntheticCamera)."""
+    edge_px = fx * tag_size_m / dist_m
+    return dist_m * sigma_px * np.sqrt(2.0) / max(edge_px, 1.0)
+
+
 @dataclass
 class SyntheticCamera:
     intr: Intrinsics
@@ -63,9 +69,12 @@ class SyntheticCamera:
         centre = px.mean(axis=0)
         if not (0 <= centre[0] < self.intr.width and 0 <= centre[1] < self.intr.height):
             return None
-        edge = float(np.mean(np.linalg.norm(px - np.roll(px, -1, axis=0), axis=1)))  # mean side length (px)
-        foreshorten = max(np.cos(np.radians(view)), 0.2)
-        rng_m = self.intr.fx * tag.size_m / edge * np.sqrt(foreshorten) if edge > 0 else dist   # size-based range
+        # Range as a planar PnP solve on the four corners would give it: unbiased, with a depth
+        # error that grows with distance^2 / (focal length * tag size), i.e. with the inverse of the
+        # tag's apparent size in pixels; sqrt(2) for four corners of independent noise.
+        edge_px = self.intr.fx * tag.size_m / dist
+        sigma_r = dist * self.sigma_px * np.sqrt(2.0) / max(edge_px, 1.0)
+        rng_m = dist + self.rng.normal(0, sigma_r)
         d = np.array([(centre[0] - self.intr.cx) / self.intr.fx, (centre[1] - self.intr.cy) / self.intr.fy, 1.0])
         t_cam = d / np.linalg.norm(d) * rng_m
         R_cam = cam_R.T @ tag.R

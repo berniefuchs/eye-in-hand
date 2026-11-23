@@ -69,6 +69,8 @@ def build_robot(args: argparse.Namespace, arm_cfg: dict[str, Any], sup_cfg: dict
         pose = sup_cfg.get("supervisor", {}).get("sim_start_pose")
         if args.sim_start_zero:
             pose = None
+        if args.sim_start_pose:
+            pose = list(args.sim_start_pose)
         damping = float(sup_cfg.get("supervisor", {}).get("sim_joint_damping", 1.0))
         return RobotAdapter(build_sim_robot(arm_cfg, pose, damping), is_sim=True)
     from eih.arm import open_arm
@@ -291,6 +293,7 @@ def main() -> int:
     p.add_argument("--arm-config", default=str(REPO_ROOT / "configs" / "arm.yaml"))
     p.add_argument("--max-seconds", type=float, default=0.0, help="(headless) stop after this many seconds")
     p.add_argument("--sim-start-zero", action="store_true", help="(sim) start at all-zero joints instead of supervisor.sim_start_pose")
+    p.add_argument("--sim-start-pose", type=float, nargs="+", default=None, help="(sim) start pose, 6 or 7 joint values (rad)")
     p.add_argument("--rerun", action="store_true", help="serve a rerun viewer (3D arm, joint plots; camera_stream joins it)")
     args = p.parse_args()
 
