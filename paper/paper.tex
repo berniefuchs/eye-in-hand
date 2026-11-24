@@ -68,7 +68,7 @@
 \begin{itemize}
   \item Locate a fixed AprilTag in 3D with one wrist camera whose pose is known from the arm's encoders.
   \item A single image gives direction, not depth; depth needs parallax, hence camera motion.
-  \item Compare static, scripted and active camera motion, and a non-linearizing observer against an EKF.
+  \item Compare static, scripted and active camera motion with a non-linearizing observer as the estimator.
 \end{itemize}
 
 % =============================================================================
@@ -89,7 +89,7 @@
   \item The bearing $\vb$ is precise; the range from the tag's apparent size is the weak measurement.
 \end{itemize}
 
-\subsection{Estimators}
+\subsection{Nonlinear observer}
 \begin{equation}
   \dot{\vphat} = -k_t\,\Pb\,(\vphat-\vc) - k_r\,\vb\vb^{\mathsf T}(\vphat-\vc-r\vb),
   \qquad \Pb = \bm{I}-\vb\vb^{\mathsf T},
@@ -102,7 +102,7 @@
   \dot V = -k_t\|\Pb\ve\|^2 - k_r(\vb^{\mathsf T}\ve)^2 \le 0 .
 \end{equation}
 \begin{itemize}
-  \item Observer \eqref{eq:observer} converges exponentially with a range measurement and, bearing-only, under persistency of excitation (rotating bearings); a least-squares gain speeds it up; the EKF is the linearized baseline.
+  \item The non-linearizing observer \eqref{eq:observer}: the measurement enters only through the line of sight $\vb$, $V$ is a Lyapunov function, convergence is exponential with a range measurement and, bearing-only, follows from persistency of excitation (rotating bearings).
 \end{itemize}
 
 \subsection{Motion conditions and trajectory generation}
@@ -120,13 +120,13 @@
 \begin{itemize}
   \item With range, every estimator converges in every condition.
   \item Bearing-only, only motion across the line of sight helps; the active sweep helps most.
-  \item The least-squares observer uses the parallax best; the EKF is overconfident bearing-only.
+  \item The observer's error decreases monotonically; its rate is set by the parallax the motion provides.
 \end{itemize}
 
 % =============================================================================
 \section{Discussion and conclusion}
 \begin{itemize}
-  \item The observer trades speed for a global guarantee; the least-squares gain recovers the speed.
+  \item The observer's global guarantee holds for any initial estimate; its speed depends on the excitation.
   \item Active motion pays off exactly where range is unavailable.
   \item Limitations: simulator without tracking dynamics, hold sag and calibration, limited bench time.
 \end{itemize}
@@ -135,7 +135,7 @@
 \appendix
 \section{Code fragments}
 \begin{itemize}
-  \item Minimum-jerk sampler, observer next to EKF update, gaze null-space line; the rest is plumbing.
+  \item Minimum-jerk sampler, the observer update, the gaze null-space line; the rest is plumbing.
 \end{itemize}
 
 \begin{lstlisting}[caption={Observer update (eih/estimators.py)}]
