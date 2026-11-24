@@ -14,4 +14,11 @@ conditions:
   static:   { mode: hold,     duration_s: 12.0 }
   lateral:  { mode: scripted, trajectory: configs/trajectories/sweep_j1_wide.yaml, hold_after_s: 4.0 }
   radial:   { mode: scripted, trajectory: configs/trajectories/reach_j2j3.yaml,   hold_after_s: 4.0 }
+  active:   { mode: active,   duration_s: 12.0 }
+gaze:                          # active condition (eih.gaze.GazeGains)
+  k_gaze: 2.0
+  amplitude_m: 0.15             # the gaze keeps the tag centred, so the sweep can be wider than a scripted one
+  freq_hz: 0.25
+  qdot_max: 0.8
+  damping: 0.05
 tick_rate_hz: 50

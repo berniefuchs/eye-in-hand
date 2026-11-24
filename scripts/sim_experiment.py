@@ -41,6 +41,7 @@ from eih.config import load_config  # noqa: E402
 from eih.estimators import EKF, LeastSquaresObserver, Measurement, NonlinearObserver  # noqa: E402
 from eih.frames import compose, rpy_to_matrix  # noqa: E402
 from eih.sim_camera import SyntheticCamera, Tag, range_sigma  # noqa: E402
+from eih.gaze import CameraJacobian, GazeController, GazeGains  # noqa: E402
 from eih.estimators import EKFNoise  # noqa: E402
 
 ESTIMATORS = ("observer", "ls_observer", "ekf")
@@ -61,6 +62,32 @@ class KinematicArm:
         self.body = str(cam.get("body", "gripper"))
         self.t_cam = np.asarray(cam["t_body_cam"], float)
         self.R_cam = rpy_to_matrix(*[float(v) for v in cam["rpy_body_cam"]])
+        self.jac = CameraJacobian(self.fk, self.body, self.t_cam, self.R_cam)
+
+    def active_path(self, q0: np.ndarray, duration_s: float, rate: float, tag: Tag, intr: Intrinsics, sigma_px: float,
+                    gains: GazeGains, seed: int) -> tuple[np.ndarray, list[np.ndarray], list[np.ndarray], list[np.ndarray], dict[str, int], list]:
+        """Closed loop: synthetic camera -> gaze controller -> velocity integration through the safety filter."""
+        dt = 1.0 / rate
+        q = np.asarray(q0, float).copy()
+        self.safety.allow_pose(q)
+        cam = SyntheticCamera(intr, sigma_px=sigma_px, seed=seed)
+        ctrl = GazeController(self.jac, intr, gains)
+        ts, qs, cps, cRs, obs_list = [], [], [], [], []
+        counts: dict[str, int] = {}
+        n = int(round(duration_s * rate)) + 1
+        for k in range(n):
+            t = k * dt
+            c, R = self.camera_pose(q)
+            obs = cam.observe(c, R, tag)
+            px = None if obs is None else np.mean(obs["corners"], axis=0)
+            qdot = ctrl.step(q, px, t, range_m=None if obs is None else float(np.linalg.norm(obs["t_cam"])))
+            target = q.copy(); target[:N_ARM] += qdot * dt
+            res = self.safety.apply(q, target, dt)
+            for ev in res.events:
+                counts[ev] = counts.get(ev, 0) + 1
+            q = res.q_safe
+            ts.append(t); qs.append(q.copy()); cps.append(c); cRs.append(R); obs_list.append(obs)
+        return np.array(ts), qs, cps, cRs, counts, obs_list
 
     def camera_pose(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         pb, Rb = self.fk.body_pose(q, self.body)
@@ -97,13 +124,13 @@ class KinematicArm:
 # ----------------------------------------------------------------------------- one trial
 
 def run_trial(ts, cps, cRs, tag: Tag, intr: Intrinsics, sigma_px: float, p0: np.ndarray, use_range: bool, seed: int,
-              e0: float = 0.25) -> dict[str, np.ndarray]:
+              e0: float = 0.25, obs_list: list | None = None) -> dict[str, np.ndarray]:
     cam = SyntheticCamera(intr, sigma_px=sigma_px, seed=seed)
     dist0 = float(np.linalg.norm(tag.pos - cps[0]))
     noise = EKFNoise(sigma_px=sigma_px, sigma_range=range_sigma(dist0, sigma_px, intr.fx, tag.size_m), q_process=1e-6)
     ms: list[Measurement] = []
-    for t, c, R in zip(ts, cps, cRs):
-        obs = cam.observe(c, R, tag)
+    for k, (t, c, R) in enumerate(zip(ts, cps, cRs)):
+        obs = obs_list[k] if obs_list is not None else cam.observe(c, R, tag)
         if obs is None:
             continue
         centre = np.mean(obs["corners"], axis=0)
@@ -262,9 +289,14 @@ def main() -> int:
     curves: dict = {}
     paths: dict[str, list[np.ndarray]] = {}
     t_start = time.time()
+    gains = GazeGains(**{k: (tuple(v) if isinstance(v, list) else v) for k, v in exp.get("gaze", {}).items()})
     for cond in conditions:
         cdef = exp["conditions"][cond]
-        ts, qs, cps, cRs, counts = arm.path(q0, cdef, rate)
+        active = cdef["mode"] == "active"
+        if active:
+            ts, qs, cps, cRs, counts, obs0 = arm.active_path(q0, float(cdef["duration_s"]), rate, tag, intr, sigma_px, gains, seed=0)
+        else:
+            ts, qs, cps, cRs, counts = arm.path(q0, cdef, rate)
         paths[cond] = cps
         P = np.array(cps)
         axis = R0[:, 2]
@@ -276,7 +308,12 @@ def main() -> int:
             stats = {e: {"final_mm": [], "t_conv": [], "nees": []} for e in ESTIMATORS}
             for s in range(seeds):
                 p0 = tag_pos + e0 * dirs[s]
-                r = run_trial(ts, cps, cRs, tag, intr, sigma_px, p0, use_range, seed=1000 * s + (0 if use_range else 7), e0=e0)
+                cam_seed = 1000 * s + (0 if use_range else 7)
+                if active:   # the path itself depends on the noisy detections: rerun the loop with this seed
+                    ts_s, _, cps_s, cRs_s, _, obs_s = arm.active_path(q0, float(cdef["duration_s"]), rate, tag, intr, sigma_px, gains, seed=cam_seed)
+                    r = run_trial(ts_s, cps_s, cRs_s, tag, intr, sigma_px, p0, use_range, seed=cam_seed, e0=e0, obs_list=obs_s)
+                else:
+                    r = run_trial(ts, cps, cRs, tag, intr, sigma_px, p0, use_range, seed=cam_seed, e0=e0)
                 for e in ESTIMATORS:
                     curves[cond][mode][e].append({"t": r["t"], "err": r[e]})
                     stats[e]["final_mm"].append(float(r[e][-1] * 1000))
@@ -293,7 +330,7 @@ def main() -> int:
                     **({"nees_median": float(np.median(stats[e]["nees"]))} if e == "ekf" else {}),
                 }
         results["conditions"][cond] = summary
-        if args.sessions:
+        if args.sessions and not active:
             sess = record_session(cond, cdef, list(q0), tag_pos, exp["tag"], sigma_px)
             summary["session"] = sess
             print(f"[{cond}] supervisor session recorded: {sess}")

@@ -97,6 +97,25 @@ def open_source(args: argparse.Namespace, cam_cfg: dict[str, Any]) -> Any:
                      depth_mode=str(cam_cfg.get("depth_mode", "NONE")), sdk_verbose=bool(cam_cfg.get("sdk_verbose", False))).open()
 
 
+# ---------------------------------------------------------------------------- live detections
+
+class DetectionPublisher:
+    """Broadcasts each frame's record as one JSON datagram to whoever is bound at <path>.d (e.g. the gaze controller)."""
+
+    def __init__(self, path: Path) -> None:
+        import socket
+
+        self.target = str(path) + ".d"
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.sock.setblocking(False)
+
+    def send(self, rec: dict[str, Any]) -> None:
+        try:
+            self.sock.sendto(json.dumps(rec).encode("utf-8"), self.target)
+        except OSError:
+            pass    # nobody listening
+
+
 # ---------------------------------------------------------------------------- supervisor link
 
 def supervisor_status(sock: Path) -> dict[str, Any] | None:
@@ -220,6 +239,7 @@ def main() -> int:
     p.add_argument("--save-every", type=int, default=0, help="save every n-th annotated frame as PNG")
     p.add_argument("--max-frames", type=int, default=0)
     p.add_argument("--print-every", type=int, default=30)
+    p.add_argument("--publish", default="run/cam.sock", help="Unix datagram socket to publish detections on ('' = off)")
     args = p.parse_args()
 
     cfg = load_config(args.config)
@@ -266,6 +286,7 @@ def main() -> int:
 
     detector = TagDetector.from_config(tags_cfg)
     sink = CamRerun(intr, sup_cfg.get("rerun", {}), sup) if args.rerun else None
+    pub = DetectionPublisher(REPO_ROOT / args.publish) if args.publish else None
     stop = False
 
     def _sig(*_: object) -> None:
@@ -299,6 +320,8 @@ def main() -> int:
                 f.write(json.dumps(rec) + "\n")
                 if n % 30 == 0:
                     f.flush()
+                if pub is not None:
+                    pub.send(rec)
                 if sink is not None:
                     sink.log(frame, dets, latency)
                 if args.save_every and frame.index % args.save_every == 0:

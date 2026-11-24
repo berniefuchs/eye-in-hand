@@ -198,3 +198,24 @@ and a radial motion leave the range unobservable (all ~12 cm error = the
 along-ray part of the initial error); only the lateral sweep (23 cm across the
 line of sight) makes progress: least-squares observer ~1.7 cm, EKF ~6 cm with
 NEES > 400 (overconfident), gradient observer too slow in 12 s.
+
+## Gaze controller and the active condition
+
+`eih/gaze.py`: gaze law (centre the tag: w = k (-e_y, +e_x, 0) in the camera frame,
+plus a feedforward from the measured range that cancels the parallax drift of the
+sweep), sinusoidal excitation across the line of sight solved inside the null
+space of the gaze task (task-priority redundancy resolution: qdot = qdot_1 +
+(J_v N_1)^+ (v_des - J_v qdot_1)), damped pseudo-inverses, joint-velocity clamp.
+Camera Jacobians come from MuJoCo's body Jacobian at the camera point.
+
+`scripts/gaze_controller.py` drives the supervisor's **active** mode over the
+socket at 25 Hz: `--source sim-tag` synthesizes detections from the supervisor's
+live camera pose (simulation), `--source camera` takes live detections from
+`camera_stream.py` (Unix datagram socket `run/cam.sock.d`). It refuses unless
+active is unlocked in the UI; stopping it returns the arm to hold (watchdog).
+
+Result 2026-11-23 (20 seeds, 1 px noise, 25 cm initial error, bearing only):
+the active sweep (26 cm across, tag within 7 px of centre) localizes to 5.8 mm
+(least-squares observer, 80% within 1 cm) and 4.4 mm (EKF, 100%, NEES 6)
+versus 16 mm / 51 mm for the scripted 23 cm sweep; static and radial stay at
+~11 cm (unobservable range). With range all conditions converge to < 1 mm.

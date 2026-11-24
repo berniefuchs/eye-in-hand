@@ -490,6 +490,7 @@ class ArmSupervisor:
                 "pending_trajectory": None if self.pending_traj is None else self.pending_traj.name,
                 "last_preview": self.last_preview,
                 "cam_pos": None if self.cam_pose is None else self.cam_pose[0].round(4).tolist(),
+                "cam_quat_xyzw": None if self.cam_pose is None else matrix_to_quat_xyzw(self.cam_pose[1]).round(6).tolist(),
                 "rerun_uri": None if self.rerun is None else self.rerun.uri,
                 "recording_id": None if self.rerun is None else self.rerun.recording_id,
                 "tick": self.tick_count,
