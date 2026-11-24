@@ -70,6 +70,9 @@ def main() -> int:
     p.add_argument("--bearing-only", action="store_true")
     p.add_argument("--tol", type=float, default=0.01, help="convergence tolerance (m)")
     p.add_argument("--json", default=None, help="write the full result (incl. error curves) here")
+    p.add_argument("--rerun", action="store_true", help="replay the session with the estimates into a rerun web viewer (ports from configs/arm.yaml)")
+    p.add_argument("--rrd", default=None, help="with --rerun: save the recording to this .rrd file instead of serving")
+    p.add_argument("--speed", type=float, default=1.0, help="with --rerun: playback speed (0 = as fast as possible)")
     args = p.parse_args()
 
     s = Session.load(args.session if Path(args.session).is_absolute() else REPO_ROOT / args.session)
@@ -94,7 +97,76 @@ def main() -> int:
         print(line)
     if args.json:
         Path(args.json).write_text(json.dumps(res, indent=1))
+    if args.rerun:
+        replay_to_rerun(s, p0, truth, not args.bearing_only, args.tag_id, args.rrd, args.speed)
     return 0
+
+
+def replay_to_rerun(session: Session, p0: np.ndarray, truth: np.ndarray | None, use_range: bool, tag_id: int | None,
+                    rrd: str | None, speed: float) -> None:
+    """Log the recorded arm, the observed tag and the three estimators' running estimates on one timeline."""
+    import time
+    import urllib.parse
+
+    import rerun as rr
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    from arm_supervisor import build_sim_robot
+    from eih.arm_safety import ForwardKinematics
+    from eih.config import load_config
+    from eih.frames import rpy_to_matrix
+    from eih.rerun_arm import ArmRerunLogger, log_estimates, log_tag_observation, log_tag_truth
+
+    sup_cfg = load_config(REPO_ROOT / "configs" / "arm.yaml")
+    arm_cfg = load_config().get("arm", {})
+    robot = build_sim_robot(arm_cfg, None)
+    fk = ForwardKinematics(robot.xml_path, "grasp_site")
+    lg = ArmRerunLogger(fk, sup_cfg["camera"]["body"], sup_cfg["camera"]["intrinsics"])
+    rr.init("eih", recording_id=lg.recording_id)
+    if rrd:
+        rr.save(rrd)
+    else:
+        rcfg = sup_cfg.get("rerun", {})
+        uri = rr.serve_grpc(grpc_port=int(rcfg.get("grpc_port", 9876)))
+        rr.serve_web_viewer(web_port=int(rcfg.get("web_port", 9090)), open_browser=False, connect_to=uri)
+        print(f"[rerun] open http://localhost:{rcfg.get('web_port', 9090)}/?url={urllib.parse.quote(uri, safe='')}")
+    lg.log_static()
+    if truth is not None:
+        log_tag_truth(rr, truth, size_m=float(session.camera_info.get("tag_size_m", 0.08) or 0.08))
+
+    intr = session.intrinsics
+    sigma_px = float(session.camera_info.get("sigma_px", 1.0))
+    tag_size = float(session.camera_info.get("tag_size_m", 0.08) or 0.08)
+    ms = session.measurements(tag_id=tag_id, use_range=use_range)
+    e0 = float(np.linalg.norm(p0 - truth)) if truth is not None else 0.25
+    noise = EKFNoise(sigma_px=sigma_px, sigma_range=range_sigma(float(ms[0].range_m or 0.5), sigma_px, intr.fx, tag_size))
+    ests = {"observer": NonlinearObserver(p0, intr), "ls_observer": LeastSquaresObserver(p0, intr), "ekf": EKF(p0, intr, P0=max(e0, 0.05) ** 2, noise=noise)}
+    cam_recs = [r for r in session.camera if r.get("tags")]
+    t_state = np.array([r["host_ts_ns"] for r in session.state], dtype=np.int64)
+    t0_ns = cam_recs[0]["image_ts_ns"]
+    wall0 = time.monotonic()
+    for rec, m in zip(cam_recs, ms):
+        ts_ns = int(rec["image_ts_ns"])
+        k = min(max(int(np.searchsorted(t_state, ts_ns)) - 1, 0), len(session.state) - 1)
+        st = session.state[k]
+        lg.log_tick(ts_ns, np.array(st["q"]), None, st["mode"], None, (m.cam_pos, m.cam_R), [])
+        g = rec["tags"][0]
+        log_tag_observation(rr, ts_ns, m.cam_pos, m.cam_R, None if g.get("t_cam") is None else np.asarray(g["t_cam"]))
+        log_estimates(rr, ts_ns, {n: (e.update(m).copy(), e.P.copy() if isinstance(e, EKF) else None) for n, e in ests.items()}, truth)
+        if speed > 0:
+            due = wall0 + (ts_ns - t0_ns) / 1e9 / speed
+            while time.monotonic() < due:
+                time.sleep(0.002)
+    robot.close()
+    if rrd:
+        print(f"[rerun] saved {rrd}")
+    else:
+        print("[rerun] replay finished; the viewer stays up, Ctrl-C to quit")
+        try:
+            while True:
+                time.sleep(1.0)
+        except KeyboardInterrupt:
+            pass
 
 
 if __name__ == "__main__":

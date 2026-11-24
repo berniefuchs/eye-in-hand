@@ -69,7 +69,7 @@ eih/            camera.py (ZED), tags.py (AprilTags), config.py, frames.py,
                 estimators.py (observers + EKF), sim_camera.py, session.py (log loader), gaze.py (active controller)
 configs/        default.yaml (camera, tags, arm channel), arm.yaml (supervisor limits), experiments.yaml, trajectories/
 scripts/        camera_tag_test.py, camera_stream.py, make_tag.py, arm_supervisor.py, arm_client.py, arm_replay.py,
-                sim_camera_from_session.py, eval_session.py, sim_experiment.py, gaze_controller.py
+                sim_camera_from_session.py, eval_session.py (+--rerun replay), sim_experiment.py, gaze_controller.py, live_estimator.py
 tools/          gs_usb/ (USB-CAN driver build), can/ (udev + sudoers)
 tests/          pytest (safety filter, trajectories, UI keys)
 data/           logs, frames, recordings (gitignored); run/ holds the socket (gitignored)

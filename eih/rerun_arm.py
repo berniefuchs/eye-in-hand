@@ -99,6 +99,50 @@ class ArmRerunLogger:
             rr.log("arm/safety", rr.TextLog(", ".join(safety), level="WARN"))
 
 
+EST_COLORS = {"observer": [66, 133, 244], "ls_observer": [255, 140, 0], "ekf": [52, 168, 83]}
+
+
+def log_tag_truth(rr: Any, pos: np.ndarray, R: np.ndarray | None = None, size_m: float = 0.08, tag_id: int = 7) -> None:
+    """Static: the true tag as a black square with its id (simulated sessions / probed truth)."""
+    pos = np.asarray(pos, float)
+    if R is None:
+        R = np.eye(3)
+    s = size_m / 2
+    local = np.array([[-s, s, 0], [s, s, 0], [s, -s, 0], [-s, -s, 0], [-s, s, 0]], float)
+    rr.log("world/tag_truth", rr.LineStrips3D([pos + local @ R.T], colors=[[0, 0, 0]], radii=0.002, labels=[f"tag {tag_id} (truth)"]), static=True)
+    rr.log("world/tag_truth/center", rr.Points3D([pos], radii=0.006, colors=[[0, 0, 0]]), static=True)
+
+
+def log_estimates(rr: Any, host_ts_ns: int, estimates: dict[str, tuple[np.ndarray, np.ndarray | None]], truth: np.ndarray | None) -> None:
+    """Per update: each estimator's position estimate (and the EKF's 1-sigma ellipsoid) plus error-vs-time scalars."""
+    rr.set_time("jetson_time", timestamp=np.datetime64(int(host_ts_ns), "ns"))
+    for name, (p_hat, P) in estimates.items():
+        color = EST_COLORS.get(name, [200, 200, 200])
+        rr.log(f"world/estimates/{name}", rr.Points3D([p_hat], radii=0.008, colors=[color], labels=[name]))
+        if truth is not None:
+            rr.log(f"est/{name}/error_cm", rr.Scalars([float(np.linalg.norm(p_hat - truth) * 100)]))
+            rr.log(f"world/estimates/{name}/to_truth", rr.LineStrips3D([[p_hat, truth]], colors=[color], radii=0.001))
+        if P is not None:
+            w, V = np.linalg.eigh(np.asarray(P, float))
+            w = np.clip(w, 1e-10, None)
+            if np.linalg.det(V) < 0:
+                V[:, 0] = -V[:, 0]
+            rr.log(f"world/estimates/{name}/cov", rr.Ellipsoids3D(centers=[p_hat], half_sizes=[np.sqrt(w)], quaternions=[matrix_to_quat_xyzw(V)],
+                                                                 colors=[color + [60]], fill_mode="solid"))
+
+
+def log_tag_observation(rr: Any, host_ts_ns: int, cam_pos: np.ndarray, cam_R: np.ndarray, t_cam: np.ndarray | None) -> None:
+    """The tag as seen: a point in the camera frame (so it sits in front of the frustum) and the line of sight."""
+    rr.set_time("jetson_time", timestamp=np.datetime64(int(host_ts_ns), "ns"))
+    if t_cam is None:
+        rr.log("world/camera/tags", rr.Clear(recursive=False))
+        rr.log("world/line_of_sight", rr.Clear(recursive=False))
+        return
+    rr.log("world/camera/tags", rr.Points3D([t_cam], radii=0.008, colors=[[0, 200, 0]]))
+    p_base = cam_pos + cam_R @ np.asarray(t_cam, float)
+    rr.log("world/line_of_sight", rr.LineStrips3D([[cam_pos, p_base]], colors=[[0, 200, 0]], radii=0.0015))
+
+
 def connect_to_supervisor_recording(uri: str, recording_id: str) -> Any:
     """For a second process (camera stream): join the supervisor's recording on its gRPC server."""
     import rerun as rr

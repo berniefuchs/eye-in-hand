@@ -219,3 +219,19 @@ the active sweep (26 cm across, tag within 7 px of centre) localizes to 5.8 mm
 (least-squares observer, 80% within 1 cm) and 4.4 mm (EKF, 100%, NEES 6)
 versus 16 mm / 51 mm for the scripted 23 cm sweep; static and radial stay at
 ~11 cm (unobservable range). With range all conditions converge to < 1 mm.
+
+## Seeing the estimation in the twin (step 6)
+
+`eih/rerun_arm.py` now also logs the true tag (black square), the observed tag as a
+point in front of the camera frustum with its line of sight, each estimator's
+running estimate as a coloured point with a line to the truth, the EKF's 1-sigma
+ellipsoid, and `est/<name>/error_cm` plots. Two ways to use it:
+
+- Offline, any session: `scripts/eval_session.py <session> --rerun` replays the
+  recorded arm, the detections and the estimates on one timeline into a web viewer
+  (`--rrd file.rrd` saves instead, `--speed 0` runs as fast as possible). Works for
+  real sessions too (truth from `truth.json` or `--truth`).
+- Live: `scripts/live_estimator.py` joins a running supervisor's rerun recording
+  (start it with `--rerun`), takes detections from `camera_stream.py` or a synthetic
+  tag, runs the three estimators and streams the estimates next to the moving arm.
+  It never commands anything.
