@@ -243,3 +243,12 @@ tools/gs_usb/Module.symvers
 tools/gs_usb/modules.order
 run/
 MUJOCO_LOG.TXT
+# LaTeX build files (paper/)
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.toc
+paper/*.synctex.gz
+paper/*.fls
+paper/*.fdb_latexmk
+paper/build.log

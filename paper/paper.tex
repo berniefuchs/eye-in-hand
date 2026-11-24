@@ -1,0 +1,203 @@
+% Active eye-in-hand target localization -- MIT 2.165 project write-up
+% Build: tectonic paper.tex   (or pdflatex twice)
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\setlist{nosep}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,frame=single,language=Python,
+        keywordstyle=\color{blue!60!black},commentstyle=\color{gray},breaklines=true}
+
+% ---- shorthands used throughout the text
+\newcommand{\vp}{\bm{p}}            % target position (base frame)
+\newcommand{\vphat}{\hat{\bm{p}}}   % its estimate
+\newcommand{\vc}{\bm{c}}            % camera position
+\newcommand{\vb}{\bm{b}}            % unit line of sight
+\newcommand{\ve}{\bm{e}}            % estimation error
+\newcommand{\Pb}{\bm{P}}            % projector I - b b^T
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[TODO: #1]}}
+
+\title{\textbf{Active Eye-in-Hand Target Localization}\\[0.4em]
+       \large Keeping a wrist camera on a target while moving it sideways,\\
+       and estimating the target position with a non-linearizing observer}
+\author{Bernhard Fuchs\\[0.2em] \small MIT 2.165 -- Robotics, Fall 2026}
+\date{\today}
+
+\begin{document}
+
+% =============================================================================
+% PAGE 1: title block + section plan (content in <= 5 bullets each, length estimate)
+% =============================================================================
+{\centering
+{\LARGE\bfseries Active Eye-in-Hand Target Localization\par}
+\vspace{0.3em}
+{\large Keeping a wrist camera on a target while moving it sideways,\\ and estimating the target position with a non-linearizing observer\par}
+\vspace{0.6em}
+Bernhard Fuchs \quad $\cdot$ \quad MIT 2.165 Robotics, Fall 2026 \quad $\cdot$ \quad \today\par
+\vspace{0.9em}
+}
+
+\begin{tcolorbox}[colback=gray!5,colframe=gray!50,title={Section plan (target: 5--10 pages; estimates sum to about 8 pages, appendix excluded)},fonttitle=\bfseries,left=2mm,right=2mm,top=1mm,bottom=1mm]
+\small
+\begin{description}[style=nextline,leftmargin=0pt,itemsep=2pt]
+
+\item[1 Problem statement \hfill $\approx$ 1 page]
+\begin{itemize}
+  \item One wrist camera, one fixed AprilTag; estimate the tag's 3D position in the arm's base frame.
+  \item A single camera gives a direction well but depth poorly; depth comes from parallax, i.e.\ from camera motion.
+  \item Compare three ways of moving the camera: static, scripted, active (gaze-constrained sideways sweep).
+  \item Compare two estimators on identical data: a non-linearizing observer (main) and an EKF (baseline paragraph).
+  \item State what is claimed: faster/better convergence with active motion; global convergence argument for the observer.
+\end{itemize}
+
+\item[2 Methods \hfill $\approx$ 4 pages]
+\begin{itemize}
+  \item \emph{2.1 System and hardware} (0.75 p): YAM 6-DoF arm, ZED X Nano on the wrist, Jetson; camera pose from encoders + forward kinematics; supervisor/safety architecture in one paragraph.
+  \item \emph{2.2 Measurement model} (0.5 p): pixel $\to$ unit bearing in the camera frame, tag size $\to$ noisy range; why range is the weak measurement.
+  \item \emph{2.3 Estimators} (1.5 p): line-of-sight projection observer, error dynamics, Lyapunov function and persistency of excitation (bearing-only); least-squares variant with bounded-gain forgetting; EKF in one paragraph.
+  \item \emph{2.4 Motion conditions and trajectory generation} (0.75 p): minimum-jerk joint trajectories (static, lateral, radial); the gaze constraint explained intuitively; sideways excitation inside its null space.
+  \item \emph{2.5 Evaluation protocol} (0.5 p): simulation with exact truth and real-camera noise; bench ground truth (stereo depth, gripper-tip probing); metrics (final error, time to converge, EKF consistency).
+\end{itemize}
+
+\item[3 Results \hfill $\approx$ 2 pages]
+\begin{itemize}
+  \item Camera paths of the four conditions (figure) and what parallax each produces.
+  \item Convergence curves per condition and estimator, with and without the range measurement (figure).
+  \item Results table: final error, time to converge, fraction converged, EKF NEES.
+  \item Bench results if available: calibration quality, one static and one sweep session against probed truth.
+  \item Observations: range makes motion irrelevant; bearing-only needs lateral parallax; active beats scripted; EKF inconsistency bearing-only.
+\end{itemize}
+
+\item[4 Discussion and conclusion \hfill $\approx$ 0.75 page]
+\begin{itemize}
+  \item What the observer's guarantee buys in practice versus the EKF's speed when well initialized.
+  \item Why the constant-gain observer is slow bearing-only and what the least-squares gain changes.
+  \item Limitations: simulator teleports (no tracking dynamics), hold sag, calibration, camera-driver constraints.
+  \item What a next step would be (depth as a second measurement, real sessions, better excitation).
+\end{itemize}
+
+\item[Appendix: code fragments \hfill $\approx$ 1 page, not counted]
+\begin{itemize}
+  \item Minimum-jerk trajectory sampler; observer update next to the EKF update; the gaze controller's null-space line.
+  \item Repository link and a one-line map of the plumbing (supervisor, camera stream, logs).
+\end{itemize}
+\end{description}
+\end{tcolorbox}
+
+\newpage
+\tableofcontents
+\newpage
+
+% =============================================================================
+\section{Problem statement}
+\todo{write; see plan on page 1}
+
+A camera mounted on the wrist of a 6-DoF arm observes a fixed AprilTag. The arm's joint encoders and forward kinematics give the camera pose $(\vc_k, \bm{R}_k)$ at every image. The unknown is the tag position $\vp\in\mathbb{R}^3$ in the base frame.
+
+% =============================================================================
+\section{Methods}
+
+\subsection{System and hardware}
+\todo{YAM arm, ZED X Nano, Jetson, supervisor and safety layer (one paragraph), camera pose from FK}
+
+\subsection{Measurement model}
+From the tag centre pixel $(u,v)$ and the intrinsics $(f_x,f_y,c_x,c_y)$ the unit bearing in the camera frame is
+\begin{equation}
+  \bm{d} = \frac{1}{\|\cdot\|}\begin{bmatrix}(u-c_x)/f_x \\ (v-c_y)/f_y \\ 1\end{bmatrix},
+  \qquad \vb = \bm{R}_k\,\bm{d},
+\end{equation}
+so the target lies on the ray $\vp = \vc_k + \rho\,\vb$, $\rho>0$. The tag's apparent size gives a noisy range $r$. \todo{why range is weak}
+
+\subsection{Estimators}
+\paragraph{Line-of-sight projection observer.}
+With $\Pb = \bm{I}-\vb\vb^{\mathsf T}$,
+\begin{equation}
+  \dot{\vphat} = -k_t\,\Pb\,(\vphat-\vc) - k_r\,\vb\vb^{\mathsf T}(\vphat-\vc-r\vb).
+  \label{eq:observer}
+\end{equation}
+\paragraph{Error dynamics and Lyapunov argument.}
+Let $\ve=\vphat-\vp$. Since $\Pb(\vp-\vc)=0$ and $\vb^{\mathsf T}(\vp-\vc)=r$,
+\begin{equation}
+  \dot{\ve} = -\big(k_t\Pb + k_r\vb\vb^{\mathsf T}\big)\ve,\qquad
+  V=\tfrac12\|\ve\|^2,\qquad
+  \dot V = -k_t\|\Pb\ve\|^2 - k_r(\vb^{\mathsf T}\ve)^2 \le 0 .
+\end{equation}
+\todo{exponential convergence with range for any bearing; bearing-only needs persistency of excitation $\frac1T\!\int_t^{t+T}\!\Pb(\tau)\,d\tau \succeq \alpha\bm{I}$, i.e.\ sideways motion}
+
+\paragraph{Least-squares gain.} \todo{$\dot{\bm\Omega}=-\lambda\bm\Omega+\Pb+w_r\vb\vb^{\mathsf T}$, $\dot{\vphat}=-\bm\Omega^{-1}[\cdot]$, $V=\ve^{\mathsf T}\bm\Omega\ve$}
+
+\paragraph{EKF baseline.} \todo{one paragraph: linearized measurement Jacobian at the estimate; known bearing-only inconsistency}
+
+\subsection{Motion conditions and trajectory generation}
+\todo{minimum-jerk profile $s(\alpha)=10\alpha^3-15\alpha^4+6\alpha^5$; static / lateral / radial; gaze constraint intuitively; excitation in the null space of the gaze task}
+
+\subsection{Evaluation protocol}
+\todo{simulation (MuJoCo model of the arm, synthetic camera with real intrinsics and pixel noise), bench ground truth, metrics}
+
+% =============================================================================
+\section{Results}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.62\linewidth]{camera_paths.png}
+  \caption{Camera paths of the motion conditions in the base frame (simulation). \todo{update with the active path}}
+  \label{fig:paths}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{convergence.png}
+  \caption{Position error against time, median and interquartile range over 20 seeds, with (top) and without (bottom) the range measurement.}
+  \label{fig:convergence}
+\end{figure}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Bearing-only localization, 20 seeds, 25\,cm initial error, 12\,s: median final error and fraction within 1\,cm. \todo{replace by the final run}}
+  \label{tab:results}
+  \small
+  \begin{tabular}{llccc}
+    \toprule
+    condition & camera travel across the line of sight & gradient observer & least-squares observer & EKF (NEES) \\
+    \midrule
+    static  & 0\,cm  & 112\,mm & 112\,mm & 112\,mm (978) \\
+    scripted lateral & 23\,cm & 111\,mm & 16\,mm, 30\,\% & 51\,mm (247) \\
+    scripted radial  & 2\,cm  & 112\,mm & 100\,mm & 109\,mm (822) \\
+    active & 26\,cm & 66\,mm & 5.8\,mm, 80\,\% & 4.4\,mm, 100\,\% (6) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\todo{bench results, if any}
+
+% =============================================================================
+\section{Discussion and conclusion}
+\todo{see plan}
+
+% =============================================================================
+\appendix
+\section{Code fragments}
+\todo{paste the three fragments from \texttt{eih/arm\_modes.py}, \texttt{eih/estimators.py}, \texttt{eih/gaze.py}}
+
+\begin{lstlisting}[caption={Observer update (eih/estimators.py)}]
+b = m.bearing_base(self.intr)                 # unit line of sight in the base frame
+rel = self.p_hat - m.cam_pos                  # estimate relative to the camera
+P_rel = rel - b * (b @ rel)                   # P (p_hat - c)
+self.p_hat = self.p_hat - (1.0 - np.exp(-self.g.k_t * dt)) * P_rel
+if m.range_m is not None and self.g.k_r > 0:
+    along = b @ rel - m.range_m               # b^T (p_hat - c) - r
+    self.p_hat = self.p_hat - (1.0 - np.exp(-self.g.k_r * dt)) * along * b
+\end{lstlisting}
+
+\end{document}
