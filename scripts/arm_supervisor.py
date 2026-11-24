@@ -333,12 +333,14 @@ def main() -> int:
             from eih.rerun_arm import ArmRerunLogger
 
             rcfg = sup_cfg.get("rerun", {})
-            logger = ArmRerunLogger(sup.fk, sup.camera_body, sup_cfg.get("camera", {}).get("intrinsics"))
+            logger = ArmRerunLogger(sup.fk, sup.camera_body, sup_cfg.get("camera", {}).get("intrinsics"),
+                                    twin_rate_hz=float(rcfg.get("twin_rate_hz", 20.0)), meshes=bool(rcfg.get("meshes", True)))
             uri = logger.serve(int(rcfg.get("grpc_port", 9876)), int(rcfg.get("web_port", 9090)))
             sup.rerun = logger
             import urllib.parse
 
-            print(f"[rerun] forward ports {rcfg.get('web_port', 9090)} and {rcfg.get('grpc_port', 9876)}; open "
+            print(f"[rerun] native viewer (recommended on the laptop):  .venv/bin/rerun --connect {uri}")
+            print(f"[rerun] browser (forward ports {rcfg.get('web_port', 9090)} and {rcfg.get('grpc_port', 9876)} over SSH): "
                   f"http://localhost:{rcfg.get('web_port', 9090)}/?url={urllib.parse.quote(uri, safe='')}")
         sup.start()
         server.start()

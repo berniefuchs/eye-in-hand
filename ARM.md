@@ -146,6 +146,13 @@ The supervisor logs the camera pose from forward kinematics every tick
 `configs/arm.yaml`: body `gripper` (the wrist flange) plus a PLACEHOLDER
 flange-to-camera transform until the mount exists.
 
+Viewer choice: on the laptop use the **native viewer**, `.venv/bin/rerun --connect
+rerun+http://127.0.0.1:9876/proxy` (a WSLg window; no memory cap, GPU rendering).
+The browser viewer runs as WebAssembly with a ~2 GiB cap and chokes on the link
+meshes at high rates ("Reached memory limit", latency climbing); it is the route
+over SSH from the Jetson, where `rerun.twin_rate_hz` (20) and `rerun.meshes: false`
+(stick figure) in `configs/arm.yaml` keep it light.
+
 rerun: `arm_supervisor.py --rerun` serves the viewer (3D arm from the MuJoCo
 meshes, joint and hold-error plots, camera frustum, grasp site) and
 `camera_stream.py --rerun` joins the same recording (image with detections in

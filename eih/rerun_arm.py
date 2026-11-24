@@ -20,7 +20,8 @@ APP_ID = "eih"
 
 
 class ArmRerunLogger:
-    def __init__(self, fk: ForwardKinematics, camera_body: str, cam_intrinsics: dict[str, Any] | None = None) -> None:
+    def __init__(self, fk: ForwardKinematics, camera_body: str, cam_intrinsics: dict[str, Any] | None = None,
+                 twin_rate_hz: float = 20.0, meshes: bool = True) -> None:
         import rerun as rr
 
         self.rr = rr
@@ -30,6 +31,10 @@ class ArmRerunLogger:
         self.recording_id = str(uuid.uuid4())
         self.uri: str | None = None
         self._mesh_entities: list[tuple[str, int]] = []   # (entity path, body id)
+        self.meshes = meshes
+        self.min_period_ns = int(1e9 / twin_rate_hz) if twin_rate_hz > 0 else 0
+        self._last_logged_ns: int | None = None
+        self._last_mode: str | None = None
 
     # ------------------------------------------------------------------ setup
 
@@ -50,7 +55,7 @@ class ArmRerunLogger:
         rr.log("world/base_axes", rr.Arrows3D(origins=np.zeros((3, 3)), vectors=np.eye(3) * 0.1,
                                               colors=[[255, 0, 0], [0, 255, 0], [0, 0, 255]]), static=True)
         for gid in range(m.ngeom):
-            if m.geom_type[gid] != mujoco.mjtGeom.mjGEOM_MESH:
+            if not self.meshes or m.geom_type[gid] != mujoco.mjtGeom.mjGEOM_MESH:
                 continue
             bid = int(m.geom_bodyid[gid])
             body = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_BODY, bid)
@@ -77,7 +82,12 @@ class ArmRerunLogger:
 
     def log_tick(self, host_ts_ns: int, q: np.ndarray, q_cmd: np.ndarray | None, mode: str,
                  ee: np.ndarray | None, cam_pose: tuple[np.ndarray, np.ndarray] | None, safety: list[str]) -> None:
+        """Log one tick; decimated to twin_rate_hz (safety events and mode changes always go through)."""
         rr = self.rr
+        due = self._last_logged_ns is None or host_ts_ns - self._last_logged_ns >= self.min_period_ns
+        if not due and not safety and mode == self._last_mode:
+            return
+        self._last_logged_ns = host_ts_ns
         rr.set_time("jetson_time", timestamp=np.datetime64(int(host_ts_ns), "ns"))
         poses = self.fk.all_body_poses(q)
         for path, bid in self._mesh_entities:
@@ -85,6 +95,9 @@ class ArmRerunLogger:
             if name in poses:
                 p, R = poses[name]
                 rr.log(path, rr.Transform3D(translation=p, quaternion=matrix_to_quat_xyzw(R)))
+        if not self.meshes:   # stick figure through the link origins
+            chain = [poses[n][0] for n in ("base", "link1", "link2", "link3", "link4", "link5", "gripper") if n in poses]
+            rr.log("world/arm/stick", rr.LineStrips3D([chain], radii=0.012, colors=[[200, 200, 210]]))
         for i in range(min(6, len(q))):
             rr.log(f"arm/q/j{i + 1}", rr.Scalars([float(np.degrees(q[i]))]))
             if q_cmd is not None:
@@ -94,7 +107,9 @@ class ArmRerunLogger:
         if cam_pose is not None:
             p, R = cam_pose
             rr.log("world/camera", rr.Transform3D(translation=p, quaternion=matrix_to_quat_xyzw(R)))
-        rr.log("arm/mode", rr.TextLog(mode))
+        if mode != self._last_mode:
+            rr.log("arm/mode", rr.TextLog(mode))
+            self._last_mode = mode
         if safety:
             rr.log("arm/safety", rr.TextLog(", ".join(safety), level="WARN"))
 
