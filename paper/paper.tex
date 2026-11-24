@@ -10,13 +10,10 @@
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage{enumitem}
-\usepackage{listings}
 \usepackage{xcolor}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 
 \setlist{nosep}
-\lstset{basicstyle=\ttfamily\small,columns=fullflexible,frame=single,language=Python,
-        keywordstyle=\color{blue!60!black},commentstyle=\color{gray},breaklines=true}
 
 % ---- shorthands used throughout the text
 \newcommand{\vp}{\bm{p}}            % target position (base frame)
@@ -138,14 +135,5 @@
   \item Minimum-jerk sampler, the observer update, the gaze null-space line; the rest is plumbing.
 \end{itemize}
 
-\begin{lstlisting}[caption={Observer update (eih/estimators.py)}]
-b = m.bearing_base(self.intr)                 # unit line of sight in the base frame
-rel = self.p_hat - m.cam_pos                  # estimate relative to the camera
-P_rel = rel - b * (b @ rel)                   # P (p_hat - c)
-self.p_hat = self.p_hat - (1.0 - np.exp(-self.g.k_t * dt)) * P_rel
-if m.range_m is not None and self.g.k_r > 0:
-    along = b @ rel - m.range_m               # b^T (p_hat - c) - r
-    self.p_hat = self.p_hat - (1.0 - np.exp(-self.g.k_r * dt)) * along * b
-\end{lstlisting}
 
 \end{document}
