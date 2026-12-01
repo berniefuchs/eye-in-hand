@@ -339,6 +339,9 @@ def main() -> int:
             sup.rerun = logger
             import urllib.parse
 
+            if getattr(logger, "joined", False):
+                print(f"[rerun] joined the viewer already served on this machine (e.g. by camera_stream) at {uri}; "
+                      f"the arm twin appears as a second recording in the viewer's recordings list")
             print(f"[rerun] native viewer (recommended on the laptop):  .venv/bin/rerun --connect {uri}")
             print(f"[rerun] browser (forward ports {rcfg.get('web_port', 9090)} and {rcfg.get('grpc_port', 9876)} over SSH): "
                   f"http://localhost:{rcfg.get('web_port', 9090)}/?url={urllib.parse.quote(uri, safe='')}")

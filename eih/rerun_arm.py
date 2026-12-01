@@ -39,11 +39,22 @@ class ArmRerunLogger:
     # ------------------------------------------------------------------ setup
 
     def serve(self, grpc_port: int, web_port: int | None) -> str:
+        """Serve the rerun gRPC server (+ web viewer); if the ports are taken (e.g. camera_stream started
+        first and serves its own viewer), join that server as a client instead."""
         rr = self.rr
         rr.init(APP_ID, recording_id=self.recording_id)
-        self.uri = rr.serve_grpc(grpc_port=int(grpc_port))
-        if web_port:
-            rr.serve_web_viewer(web_port=int(web_port), open_browser=False, connect_to=self.uri)
+        self.joined = False
+        try:
+            self.uri = rr.serve_grpc(grpc_port=int(grpc_port))
+            if web_port:
+                rr.serve_web_viewer(web_port=int(web_port), open_browser=False, connect_to=self.uri)
+        except Exception as e:  # "Address already in use": another eih process is serving
+            if "in use" not in str(e):
+                raise
+            self.uri = f"rerun+http://127.0.0.1:{int(grpc_port)}/proxy"
+            rr.init(APP_ID, recording_id=self.recording_id)
+            rr.connect_grpc(self.uri)
+            self.joined = True
         self.log_static()
         return self.uri
 
