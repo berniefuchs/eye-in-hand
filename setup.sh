@@ -95,8 +95,15 @@ fi
 # ---------------------------------------------------------------- 5. pyzed
 log "pyzed (ZED SDK Python API)"
 ZED_DIR="${ZED_DIR:-/usr/local/zed}"
-if "$PY" -c 'import pyzed.sl' >/dev/null 2>&1; then
-    echo "already installed: pyzed $("$PY" -c 'import pyzed.sl as sl; print(sl.Camera.get_sdk_version())' 2>/dev/null || echo '?')"
+sdk_ver_installed="$(grep -rhoE 'define[[:space:]]+ZED_SDK_(MAJOR|MINOR)_VERSION[[:space:]]+[0-9]+' "$ZED_DIR/include" 2>/dev/null | grep -oE '[0-9]+$' | head -n2 | paste -sd. -)"
+pyzed_ver="$("$PY" -c 'import pyzed.sl as sl; print(sl.Camera.get_sdk_version())' 2>/dev/null || true)"
+if [ -n "$pyzed_ver" ] && [ -n "$sdk_ver_installed" ] && [ "${pyzed_ver%.*}" != "$sdk_ver_installed" ]; then
+    echo "pyzed $pyzed_ver does not match the installed SDK $sdk_ver_installed: reinstalling"
+    "$PY" -m pip uninstall -y -q pyzed >/dev/null 2>&1 || true
+    pyzed_ver=""
+fi
+if [ -n "$pyzed_ver" ]; then
+    echo "already installed: pyzed $pyzed_ver (SDK $sdk_ver_installed)"
 else
     if [ -d "$ZED_DIR" ] && ! [ -r "$ZED_DIR" ] ; then
         echo "$ZED_DIR exists but is not readable by $(id -un) ($(ls -ld "$ZED_DIR" 2>/dev/null || echo 'mode unknown'))."
