@@ -275,7 +275,6 @@ def main() -> int:
         # a failed sl.Camera.open() leaves an object whose deallocation segfaults (pyzed 5.5)
         print(f"[error] {e}\n[hint] check: journalctl -k -b | grep -ciE 'IVC .*failed|RTCPU'  -> if > 0, reboot before retrying")
         sys.stdout.flush()
-        import os
 
         os._exit(1)
     intr: Intrinsics = cam.intrinsics
