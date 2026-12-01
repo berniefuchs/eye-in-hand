@@ -242,3 +242,22 @@ ellipsoid, and `est/<name>/error_cm` plots. Two ways to use it:
   (start it with `--rerun`), takes detections from `camera_stream.py` or a synthetic
   tag, runs the three estimators and streams the estimates next to the moving arm.
   It never commands anything.
+
+## Rendered-camera check (step 7)
+
+`eih/render_camera.py` builds a MuJoCo scene from the arm model: lights, a table,
+the tag36h11 tag as geometry (one thin box per bit cell on a white quiet-zone box;
+textures are mangled at oblique angles by the software renderer), and a mocap
+camera with the Nano's vertical field of view (MuJoCo cameras look along -z with
++y up, so R_mujoco = R_optical diag(1,-1,-1)). It renders offscreen (MUJOCO_GL=egl,
+glfw as fallback) and runs the real pupil_apriltags detector on the image.
+
+`scripts/render_check.py` sweeps distances x viewing angles x azimuths and
+compares with the geometric camera. Result 2026-11-30 (8 cm tag, 1920x1200,
+quad_decimate 2): detected in 100% of views up to 75 deg; corner error vs the
+ideal projection 0.5 px median, 1.3 px p90 (0.3 px head-on, ~4 px at 65 deg);
+range from the planar pose solve biased by -0.5 mm at 0.3 m to -2.2 mm at 0.8 m,
+scatter 0.4-1.3 mm. So the synthetic camera's 1 px noise and 70 deg visibility
+limit are conservative; the rendered numbers are a lower bound (no sensor noise,
+blur or exposure effects), which the bench recording will complete.
+Outputs: `data/render_check/<ts>/{results.md,summary.json,render_check.png,samples.png}`.
