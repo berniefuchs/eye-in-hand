@@ -14,7 +14,7 @@ tags:
   family: tag36h11
   # Edge length of the tag's outer black square, in metres. pupil-apriltags
   # (AprilTag 3) scales the pose estimate with this value.
-  size_m: 0.0             # TODO: measure the printed tag; 0.0 disables pose estimation
+  size_m: 0.16            # garage tag, 16 cm square (assumed = outer black square edge; re-measure if the white border was included)
   nthreads: 6             # Orin Nano has 6 cores; measured 2026-11-22 (see ARM.md camera section)
   quad_decimate: 2.0      # 2.0: ~30 ms/frame on the Orin Nano at HD1200 (1.0: ~160 ms); corners are still refined at full res
   quad_sigma: 0.0
