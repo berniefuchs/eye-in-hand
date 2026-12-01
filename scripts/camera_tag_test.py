@@ -31,7 +31,7 @@ import numpy as np
 # Allow running as `python scripts/camera_tag_test.py` without installing eih.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from eih.camera import Frame, ZedCamera, argus_daemon_age_s, check_device_access, list_cameras, rtcpu_fault_count  # noqa: E402
+from eih.camera import Frame, ZedCamera, argus_daemon_age_s, camera_session_already_used, check_device_access, list_cameras, rtcpu_fault_count  # noqa: E402
 from eih.config import data_dir, load_config  # noqa: E402
 from eih.tags import TagDetection, TagDetector, draw_detections, to_gray  # noqa: E402
 
@@ -53,6 +53,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--max-frames", type=int, default=0, help="stop after N frames (0 = until Ctrl-C)")
     p.add_argument("--print-every", type=int, default=1, help="print detections every k-th frame")
     p.add_argument("--list", action="store_true", help="list connected cameras and exit")
+    p.add_argument("--force-open", action="store_true", help="open even if a camera session already ran on this boot")
     return p.parse_args()
 
 
@@ -188,6 +189,9 @@ def main() -> int:
     faults = rtcpu_fault_count()
     if faults:
         problems.append(f"camera coprocessor (RTCPU) has {faults} fault lines in this boot's kernel log: reboot the Jetson before opening a camera again")
+    used = camera_session_already_used(args.force_open)
+    if used:
+        problems.append(used)
     if problems:
         print("[error] device access problems; the SDK cannot open the camera until these are fixed:")
         for msg in problems:

@@ -240,6 +240,7 @@ def main() -> int:
     p.add_argument("--max-frames", type=int, default=0)
     p.add_argument("--print-every", type=int, default=30)
     p.add_argument("--publish", default="run/cam.sock", help="Unix datagram socket to publish detections on ('' = off)")
+    p.add_argument("--force-open", action="store_true", help="open even if a camera session already ran on this boot")
     args = p.parse_args()
 
     cfg = load_config(args.config)
@@ -261,7 +262,7 @@ def main() -> int:
     session.mkdir(parents=True, exist_ok=True)
 
     if args.source == "zed":
-        problems = capture_preflight()
+        problems = capture_preflight(force=args.force_open)
         if problems:
             print("[error] not opening the camera:")
             for m in problems:

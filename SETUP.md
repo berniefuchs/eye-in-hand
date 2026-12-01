@@ -212,3 +212,23 @@ cd ~/projects/eye-in-hand && uv venv --python 3.12 --seed .venv && uv pip instal
 ```
 
 pyzed is not available here; camera scripts still run only on the Jetson.
+
+## After the upgrade to driver 1.5.1 + SDK 5.6.0 (2026-11-30)
+
+- The coprocessor panics are gone: six camera opens on one boot, zero RTCPU/IVC
+  fault lines, no crash, no reboot forced by the board.
+- What remains: the **first** open per boot works; every later open fails after
+  20 s with the SDK's "no NEW_FRAME state within 20000ms budget / Corrupted frames
+  were detected", after which the SDK restarts `nvargus-daemon`. `sudo systemctl
+  restart zed_x_daemon`, `sl.Camera.reboot(serial)` (returns INVALID FUNCTION CALL
+  for GMSL) and waiting do not recover it; `ZED_Explorer --check` reports
+  "Stream: FAILED (opened, but only 0 image(s) received in 3 s)" and recommends a
+  reboot. Only a reboot recovers the stream.
+- Operating mode: **one camera session per boot**, started once with
+  `camera_stream.py` and left running; everything else consumes its detections.
+  The camera scripts record the session in `data/.camera_session_boot_<id>` and
+  refuse a second open with a clear message (`--force-open` overrides).
+- Worth a Stereolabs support ticket (ZED X Nano fw 2001, Duo 1.5.1, SDK 5.6.0,
+  JetPack 7.2.1): a GMSL camera that is closed cleanly cannot be reopened.
+- `tools/can/sudoers-can` now also allows `systemctl restart zed_x_daemon` and
+  `nvargus-daemon` for bernie (installed 2026-11-30).

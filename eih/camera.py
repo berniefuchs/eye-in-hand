@@ -135,9 +135,49 @@ def rtcpu_fault_count() -> int | None:
     return sum(1 for line in out.splitlines() if pat.search(line))
 
 
-def capture_preflight(min_daemon_age_s: float = 60.0) -> list[str]:
+def _boot_id() -> str:
+    try:
+        with open("/proc/sys/kernel/random/boot_id", encoding="ascii") as f:
+            return f.read().strip()
+    except OSError:
+        return "unknown"
+
+
+def _session_marker() -> "Path":
+    from pathlib import Path
+
+    d = Path(__file__).resolve().parent.parent / "data"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f".camera_session_boot_{_boot_id()}"
+
+
+def note_camera_session_started() -> None:
+    """Record that a camera was opened on this boot (SDK 5.6 / driver 1.5.1: the next open fails until a reboot)."""
+    import time
+
+    try:
+        _session_marker().write_text(time.strftime("%Y-%m-%dT%H:%M:%S"))
+    except OSError:
+        pass
+
+
+def camera_session_already_used(force: bool = False) -> str | None:
+    """Message if this boot already had its camera session, else None. See SETUP.md (one open per boot)."""
+    if force:
+        return None
+    m = _session_marker()
+    if m.exists():
+        return (f"a camera session already ran on this boot ({m.read_text().strip()}); on this driver/SDK the camera streams "
+                f"no frames on a second open until the Jetson is rebooted (SETUP.md). Reboot, or pass --force-open to try anyway.")
+    return None
+
+
+def capture_preflight(min_daemon_age_s: float = 60.0, force: bool = False) -> list[str]:
     """Problems that make a ZED open on this Jetson pointless or harmful (empty list = go)."""
     problems = check_device_access()
+    used = camera_session_already_used(force)
+    if used:
+        problems.append(used)
     faults = rtcpu_fault_count()
     if faults:
         problems.append(f"camera coprocessor (RTCPU) has {faults} fault lines in this boot's kernel log: "
@@ -256,6 +296,7 @@ class ZedCamera:
             _FAILED_CAMERAS.append(cam)
             raise RuntimeError(f"ZED open failed (serial={self.serial_requested}): {err}")
         self._cam = cam
+        note_camera_session_started()
         self._runtime = sl.RuntimeParameters(enable_depth=False)
         self._mat = sl.Mat()
 

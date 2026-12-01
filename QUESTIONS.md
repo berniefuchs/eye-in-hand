@@ -26,3 +26,12 @@ further open needs a reboot first. This blocks normal iteration on the camera si
 
 **If no:** we keep working with one camera open at a time and accept occasional
 restarts, but the risk of another board crash remains.
+
+## After the upgrade (2026-11-30)
+
+Driver 1.5.1 + SDK 5.6.0 are installed; the crashes are gone (thanks). One issue
+remains: a cleanly closed ZED X Nano cannot be reopened until the Jetson reboots
+(SDK: "no NEW_FRAME state within 20000ms budget"; `ZED_Explorer --check`: "0 images
+received", recommends reboot; daemon restart does not help). We work around it with
+one camera session per boot. **Question:** may I open a Stereolabs support ticket
+from the club's account with the logs in SETUP.md, or should you?
