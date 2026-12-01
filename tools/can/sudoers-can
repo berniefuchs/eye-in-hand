@@ -1,3 +1,5 @@
-# Allow bernie to bring the arm CAN interface (can_yam) up/down without a password.
-# Install: sudo install -m 0440 tools/can/sudoers-can /etc/sudoers.d/can && sudo visudo -c
+# Allow bernie, without a password, to bring the arm's CAN interface up/down and to restart
+# the two camera daemons (the documented recovery after a camera stops delivering frames).
+# Install: sudo install -m 0440 /home/bernie/eye-in-hand/tools/can/sudoers-can /etc/sudoers.d/can && sudo visudo -c
 bernie ALL=(root) NOPASSWD: /usr/sbin/ip link set can_yam *
+bernie ALL=(root) NOPASSWD: /usr/bin/systemctl restart zed_x_daemon, /usr/bin/systemctl restart nvargus-daemon
