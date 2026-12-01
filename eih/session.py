@@ -38,11 +38,14 @@ class Session:
     # ----------------------------------------------------------- loading
 
     @classmethod
-    def load(cls, path: str | Path) -> "Session":
+    def load(cls, path: str | Path, camera_path: str | Path | None = None) -> "Session":
+        """Load a session; camera_path points at a separate camera-stream folder when the stream was
+        started before the supervisor (one camera session per boot) and logged on its own."""
         p = Path(path)
-        info = json.loads((p / "camera_info.json").read_text()) if (p / "camera_info.json").exists() else {}
+        c = Path(camera_path) if camera_path else p
+        info = json.loads((c / "camera_info.json").read_text()) if (c / "camera_info.json").exists() else {}
         truth = json.loads((p / "truth.json").read_text()) if (p / "truth.json").exists() else {}
-        return cls(p, _read_jsonl(p / "state.jsonl"), _read_jsonl(p / "camera.jsonl"), info, truth)
+        return cls(p, _read_jsonl(p / "state.jsonl"), _read_jsonl(c / "camera.jsonl"), info, truth)
 
     @property
     def intrinsics(self) -> Intrinsics:

@@ -39,6 +39,7 @@ def joint_at(state: list[dict], t_state: np.ndarray, ts_ns: int) -> np.ndarray |
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("session")
+    p.add_argument("--camera-session", default=None, help="separate camera-stream folder (data/cam_<ts>) if the stream logged on its own")
     p.add_argument("--tag-id", type=int, default=None)
     p.add_argument("--min-sep-deg", type=float, default=6.0, help="minimum flange rotation between selected frames")
     p.add_argument("--max-frames", type=int, default=60)
@@ -48,7 +49,8 @@ def main() -> int:
     p.add_argument("--arm-config", default=str(REPO_ROOT / "configs" / "arm.yaml"))
     args = p.parse_args()
 
-    s = Session.load(args.session if Path(args.session).is_absolute() else REPO_ROOT / args.session)
+    cam_dir = None if not args.camera_session else (Path(args.camera_session) if Path(args.camera_session).is_absolute() else REPO_ROOT / args.camera_session)
+    s = Session.load(args.session if Path(args.session).is_absolute() else REPO_ROOT / args.session, cam_dir)
     print(s.summary())
     sup_cfg = load_config(args.arm_config)
     body = str(sup_cfg["camera"].get("body", "gripper"))

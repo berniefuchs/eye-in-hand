@@ -64,6 +64,7 @@ def evaluate(session: Session, p0: np.ndarray, truth: np.ndarray | None, use_ran
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("session")
+    p.add_argument("--camera-session", default=None, help="separate camera-stream folder (data/cam_<ts>) if the stream logged on its own")
     p.add_argument("--p0", type=float, nargs=3, default=None, help="initial estimate (default: truth + [0.2, 0.15, -0.1])")
     p.add_argument("--truth", type=float, nargs=3, default=None)
     p.add_argument("--tag-id", type=int, default=None)
@@ -75,7 +76,8 @@ def main() -> int:
     p.add_argument("--speed", type=float, default=1.0, help="with --rerun: playback speed (0 = as fast as possible)")
     args = p.parse_args()
 
-    s = Session.load(args.session if Path(args.session).is_absolute() else REPO_ROOT / args.session)
+    cam_dir = None if not args.camera_session else (Path(args.camera_session) if Path(args.camera_session).is_absolute() else REPO_ROOT / args.camera_session)
+    s = Session.load(args.session if Path(args.session).is_absolute() else REPO_ROOT / args.session, cam_dir)
     print(s.summary())
     truth = None
     if args.truth is not None:
