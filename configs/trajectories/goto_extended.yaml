@@ -1,0 +1,7 @@
+# Slow absolute move from wherever the arm is (normally parked) to the extended experiment pose
+# [0, 2.2, 1.8, 0, 0, 0]: camera 0.57 m out, 0.22 m up, looking forward-down. 15 s, min-jerk.
+# Park mode brings it back (park pose = pose at supervisor start).
+name: goto_extended
+relative: false
+waypoints:
+  - { q: [0.0, 2.2, 1.8, 0.0, 0.0, 0.0], duration_s: 15.0 }

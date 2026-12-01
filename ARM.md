@@ -261,3 +261,22 @@ scatter 0.4-1.3 mm. So the synthetic camera's 1 px noise and 70 deg visibility
 limit are conservative; the rendered numbers are a lower bound (no sensor noise,
 blur or exposure effects), which the bench recording will complete.
 Outputs: `data/render_check/<ts>/{results.md,summary.json,render_check.png,samples.png}`.
+
+## Hand-eye calibration (bench procedure)
+
+Tools: `configs/trajectories/goto_extended.yaml` (15 s move park -> extended pose),
+`configs/trajectories/calib_poses.yaml` (44 s of wrist orientations with 1.5 s pauses),
+`scripts/hand_eye.py <session> --still-only` (solves flange<-camera from the
+session's joint log and tag poses; `--write` puts the result into
+`configs/arm.yaml`). Verified in simulation 2026-11-30: with 1 px noise the solver
+recovers the configured transform to 3 mm / 0.0 deg, tag residual 2 mm median.
+
+1. Reboot (one camera session per boot). Start `camera_stream.py --rerun` once in
+   tmux; start the supervisor (`--rerun` too) in another pane; open the viewer.
+2. Load `goto_extended`, preview, unlock scripted, run it: the arm extends slowly.
+3. Put the printed tag flat on the table where the camera looks, about 0.45 m
+   ahead (centre it in the image in the viewer), note its size in `configs/default.yaml`.
+4. Load `calib_poses`, preview, run; the camera keeps the tag in view while the
+   wrist turns. Then park.
+5. `python scripts/hand_eye.py data/arm_<session> --still-only` on the Jetson (or
+   after rsync on the laptop): residual median of a few mm = good; `--write`.

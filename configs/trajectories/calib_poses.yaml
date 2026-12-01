@@ -1,0 +1,29 @@
+# Hand-eye calibration poses from the extended start pose [0, 2.2, 1.8, 0, 0, 0]: the wrist
+# (j4 roll, j5 pitch, j6 yaw) and the base (j1) vary so the camera sees the tag ~0.45 m ahead
+# from different orientations; each waypoint is reached in 2.5 s and the arm then pauses 1.5 s
+# (the solver uses the stationary frames). Shoulder/elbow only retract, to stay in the workspace box.
+name: calib_poses
+relative: true
+waypoints:
+  - { dq: [ 0.00, 0.00, 0.00,  0.00,  0.00,  0.00], duration_s: 1.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00,  0.25,  0.00], duration_s: 2.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00,  0.25,  0.00], duration_s: 1.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00, -0.25,  0.00], duration_s: 2.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00, -0.25,  0.00], duration_s: 1.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00,  0.00,  0.30], duration_s: 2.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00,  0.00,  0.30], duration_s: 1.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00,  0.00, -0.30], duration_s: 2.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00,  0.00, -0.30], duration_s: 1.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.40,  0.00,  0.00], duration_s: 2.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.40,  0.00,  0.00], duration_s: 1.5 }
+  - { dq: [ 0.00, 0.00, 0.00, -0.40,  0.00,  0.00], duration_s: 2.5 }
+  - { dq: [ 0.00, 0.00, 0.00, -0.40,  0.00,  0.00], duration_s: 1.5 }
+  - { dq: [ 0.20, 0.00, 0.00,  0.00,  0.20, -0.20], duration_s: 2.5 }
+  - { dq: [ 0.20, 0.00, 0.00,  0.00,  0.20, -0.20], duration_s: 1.5 }
+  - { dq: [-0.20, 0.00, 0.00,  0.00, -0.20,  0.20], duration_s: 2.5 }
+  - { dq: [-0.20, 0.00, 0.00,  0.00, -0.20,  0.20], duration_s: 1.5 }
+  - { dq: [ 0.20,-0.15,  0.15, 0.30,  0.20,  0.00], duration_s: 2.5 }
+  - { dq: [ 0.20,-0.15,  0.15, 0.30,  0.20,  0.00], duration_s: 1.5 }
+  - { dq: [-0.20,-0.15,  0.15,-0.30, -0.20,  0.00], duration_s: 2.5 }
+  - { dq: [-0.20,-0.15,  0.15,-0.30, -0.20,  0.00], duration_s: 1.5 }
+  - { dq: [ 0.00, 0.00, 0.00,  0.00,  0.00,  0.00], duration_s: 2.5 }
