@@ -161,7 +161,9 @@ class CamRerun:
             self.joined = True
             print(f"[rerun] joined the supervisor's recording at {sup['rerun_uri']}")
         else:
-            rr.init("eih")
+            from eih.rerun_arm import SHARED_RECORDING_ID
+
+            rr.init("eih", recording_id=SHARED_RECORDING_ID)   # the supervisor joins this recording later
             uri = rr.serve_grpc(grpc_port=int(rcfg.get("grpc_port", 9876)), server_memory_limit=str(rcfg.get("server_memory_limit", "64MB")))
             rr.serve_web_viewer(web_port=int(rcfg.get("web_port", 9090)), open_browser=False, connect_to=uri)
             print(f"[rerun] serving; forward ports {rcfg.get('web_port', 9090)} and {rcfg.get('grpc_port', 9876)}, open "

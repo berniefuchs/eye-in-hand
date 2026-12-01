@@ -8,7 +8,6 @@ everything shares one timeline. rerun is imported lazily.
 from __future__ import annotations
 
 import time
-import uuid
 from typing import Any
 
 import numpy as np
@@ -16,6 +15,7 @@ import numpy as np
 from eih.arm_safety import ForwardKinematics
 from eih.frames import matrix_to_quat_xyzw, quat_wxyz_to_matrix
 
+SHARED_RECORDING_ID = "eih-bench"   # one recording for the supervisor and camera_stream, whichever starts first
 APP_ID = "eih"
 
 
@@ -28,7 +28,7 @@ class ArmRerunLogger:
         self.fk = fk
         self.camera_body = camera_body
         self.cam_intrinsics = cam_intrinsics or {}
-        self.recording_id = str(uuid.uuid4())
+        self.recording_id = SHARED_RECORDING_ID   # was a uuid: a second recording hides the camera stream in the viewer
         self.uri: str | None = None
         self._mesh_entities: list[tuple[str, int]] = []   # (entity path, body id)
         self.meshes = meshes
