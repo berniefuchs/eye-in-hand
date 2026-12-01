@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-FAMILIES = ["tag36h11", "tag25h9", "tag16h5", "tag36h10", "tagStandard41h12", "tagStandard52h13", "tagCircle21h7", "tagCircle49h12", "tagCustom48h12"]
+FAMILIES = ["tag36h11", "tag25h9", "tag16h5", "tagStandard41h12", "tagCircle21h7", "tagCustom48h12", "tagStandard52h13", "tagCircle49h12"]   # slow families last
 
 
 def main() -> int:
