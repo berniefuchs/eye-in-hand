@@ -13,6 +13,7 @@ Conventions (verified locally against a synthetic tag on 2026-11-18):
 from __future__ import annotations
 
 import time
+import types
 from dataclasses import dataclass
 from typing import Any
 
@@ -38,8 +39,57 @@ class TagDetection:
     pose_err: float | None = None
 
 
+ARUCO_DICTS = {  # family name in configs -> OpenCV predefined dictionary attribute
+    "aruco_4x4_50": "DICT_4X4_50", "aruco_4x4_100": "DICT_4X4_100", "aruco_4x4_250": "DICT_4X4_250",
+    "aruco_5x5_50": "DICT_5X5_50", "aruco_5x5_100": "DICT_5X5_100", "aruco_6x6_50": "DICT_6X6_50",
+    "aruco_6x6_250": "DICT_6X6_250", "aruco_original": "DICT_ARUCO_ORIGINAL",
+}
+
+
+class _ArucoBackend:
+    """OpenCV ArUco detector with the same output shape as pupil_apriltags (pose by planar PnP)."""
+
+    def __init__(self, family: str, quad_decimate: float) -> None:
+        import cv2
+
+        self.cv2 = cv2
+        self.dictionary = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, ARUCO_DICTS[family]))
+        params = cv2.aruco.DetectorParameters()
+        params.cornerRefinementMethod = cv2.aruco.CORNER_REFINE_SUBPIX
+        self.detector = cv2.aruco.ArucoDetector(self.dictionary, params)
+        self.decimate = max(1, int(round(quad_decimate)))
+
+    def detect(self, gray: np.ndarray, estimate_tag_pose: bool, camera_params: Any, tag_size: Any) -> list:
+        cv2 = self.cv2
+        img = gray[:: self.decimate, :: self.decimate] if self.decimate > 1 else gray
+        corners, ids, _ = self.detector.detectMarkers(img)
+        out = []
+        if ids is None:
+            return out
+        for c, i in zip(corners, ids.ravel()):
+            pts = np.asarray(c[0], float) * self.decimate
+            if self.decimate > 1:   # refine the corners on the full-resolution image
+                pts = cv2.cornerSubPix(gray, pts.astype(np.float32), (5, 5), (-1, -1),
+                                       (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)).astype(float)
+            d = types.SimpleNamespace(tag_id=int(i), tag_family=f"aruco", hamming=0, decision_margin=100.0,
+                                      corners=pts, center=pts.mean(axis=0), pose_t=None, pose_R=None, pose_err=None)
+            if estimate_tag_pose and camera_params is not None and tag_size:
+                fx, fy, cx, cy = camera_params
+                K = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]], float)
+                s = float(tag_size) / 2
+                obj = np.array([[-s, s, 0], [s, s, 0], [s, -s, 0], [-s, -s, 0]], float)   # ArUco corner order: TL, TR, BR, BL
+                ok, rvec, tvec = cv2.solvePnP(obj, pts, K, None, flags=cv2.SOLVEPNP_IPPE_SQUARE)
+                if ok:
+                    d.pose_t = tvec.reshape(3, 1)
+                    d.pose_R, _ = cv2.Rodrigues(rvec)
+                    proj, _ = cv2.projectPoints(obj, rvec, tvec, K, None)
+                    d.pose_err = float(np.mean(np.linalg.norm(proj.reshape(-1, 2) - pts, axis=1)))
+            out.append(d)
+        return out
+
+
 class TagDetector:
-    """Wrapper around pupil_apriltags.Detector with timing."""
+    """Wrapper around pupil_apriltags.Detector (AprilTag families) or OpenCV ArUco, with timing."""
 
     def __init__(
         self,
@@ -50,10 +100,13 @@ class TagDetector:
         refine_edges: bool = True,
         decode_sharpening: float = 0.25,
     ) -> None:
+        self.family = family
+        if family in ARUCO_DICTS:
+            self._det: Any = _ArucoBackend(family, quad_decimate)
+            return
         from pupil_apriltags import Detector
 
-        self.family = family
-        self._det: Any = Detector(
+        self._det = Detector(
             families=family,
             nthreads=int(nthreads),
             quad_decimate=float(quad_decimate),

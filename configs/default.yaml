@@ -11,7 +11,7 @@ camera:
   sdk_verbose: false
 
 tags:
-  family: tag36h11
+  family: aruco_4x4_50    # the garage tag is an OpenCV ArUco 4x4 marker, id 7 (identified 2026-12-01); tag36h11 for AprilTags
   # Edge length of the tag's outer black square, in metres. pupil-apriltags
   # (AprilTag 3) scales the pose estimate with this value.
   size_m: 0.16            # garage tag, 16 cm square (assumed = outer black square edge; re-measure if the white border was included)

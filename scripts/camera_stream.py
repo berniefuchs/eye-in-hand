@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import signal
 import sys
 import time
@@ -289,19 +290,36 @@ def main() -> int:
     sink = CamRerun(intr, sup_cfg.get("rerun", {}), sup) if args.rerun else None
     pub = DetectionPublisher(REPO_ROOT / args.publish) if args.publish else None
     stop = False
+    reload_requested = False
 
     def _sig(*_: object) -> None:
         nonlocal stop
         stop = True
 
+    def _reload(*_: object) -> None:
+        nonlocal reload_requested
+        reload_requested = True
+
     signal.signal(signal.SIGINT, _sig)
     signal.signal(signal.SIGTERM, _sig)
+    signal.signal(signal.SIGUSR1, _reload)   # kill -USR1 <pid>: re-read configs/default.yaml (tag family, size, detector)
+    print(f"[config] tag family {tags_cfg.get('family')} size {tag_size} m; send SIGUSR1 to this process (pid {os.getpid()}) to reload the config without reopening the camera")
 
     n = n_fail = 0
     lat: list[float] = []
     try:
         with (session / "camera.jsonl").open("a", encoding="utf-8") as f:
             while not stop:
+                if reload_requested:
+                    reload_requested = False
+                    try:
+                        new_cfg = load_config(args.config)
+                        tags_cfg = new_cfg.get("tags", {})
+                        detector = TagDetector.from_config(tags_cfg)
+                        tag_size = args.tag_size if args.tag_size is not None else float(tags_cfg.get("size_m", 0.0) or 0.0)
+                        print(f"[{jetson_stamp()}] [config] reloaded: family {tags_cfg.get('family')} size {tag_size} m decimate {tags_cfg.get('quad_decimate')}")
+                    except Exception as e:
+                        print(f"[{jetson_stamp()}] [config] reload failed: {e}")
                 frame = cam.grab()
                 if frame is None:
                     n_fail += 1
