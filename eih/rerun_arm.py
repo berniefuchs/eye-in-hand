@@ -38,7 +38,7 @@ class ArmRerunLogger:
 
     # ------------------------------------------------------------------ setup
 
-    def serve(self, grpc_port: int, web_port: int | None) -> str:
+    def serve(self, grpc_port: int, web_port: int | None, server_memory_limit: str = "64MB") -> str:
         """Serve the rerun gRPC server (+ web viewer), or join the server already on these ports
         (e.g. camera_stream started first and serves its own viewer). The check happens up front:
         rerun's serve call only logs a port clash instead of raising."""
@@ -49,7 +49,7 @@ class ArmRerunLogger:
             self.uri = f"rerun+http://127.0.0.1:{int(grpc_port)}/proxy"
             rr.connect_grpc(self.uri)
         else:
-            self.uri = rr.serve_grpc(grpc_port=int(grpc_port))
+            self.uri = rr.serve_grpc(grpc_port=int(grpc_port), server_memory_limit=server_memory_limit)
             if web_port:
                 rr.serve_web_viewer(web_port=int(web_port), open_browser=False, connect_to=self.uri)
         self.log_static()

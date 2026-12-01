@@ -50,4 +50,5 @@ rerun:
   image_every: 2          # camera stream: log every n-th frame to rerun (detections are logged for all)
   jpeg_quality: 70
   twin_rate_hz: 20        # arm twin logging rate (mode changes and safety events always logged)
+  server_memory_limit: 64MB   # rerun server buffer for late viewers: small, so a viewer over the hotspot only replays seconds, not the whole session
   meshes: true            # false = stick figure instead of the link meshes (lighter for the browser viewer)
