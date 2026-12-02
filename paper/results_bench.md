@@ -133,3 +133,34 @@ The bearing-only active LS estimate (26 mm from the probe) is as close to the pr
 with-range estimate (27 mm): bearings plus active motion recover the range information fully,
 and what is left is the common 27 mm calibration offset, confirmed by eye (tips on the plane,
 ~16 mm sideways and up). Repeated IK touches reproduced the point to 1 mm.
+
+# Excitation sweep (third boot, 22:42-22:48)
+
+Sessions: arm `data/arm_20261201_224200`, camera `data/cam_20261201_224015`. Same board and probe 3
+as run 2; hand-placed pose, camera 0.43 m from the tag at the start (the gaze controller's null-space
+motion drifted the camera up to 0.48 m over the three runs). Four 60 s runs, bearing-only evaluation
+against the vision chain's own point (with-range LS estimate of the 12 cm run, [-0.1131, -0.5641, 0.1272]),
+initial error 0.27 m, tol 1 cm:
+
+| run | observer | LS observer | EKF | LS with range vs probe 3 |
+|---|---|---|---|---|
+| active 3 cm, 0.2 Hz  | 110 mm, never | 30 mm, never | 69 mm, never | 28 mm |
+| active 6 cm, 0.2 Hz  | 97 mm, never | 14 mm, never | 32 mm, never | 29 mm |
+| active 12 cm, 0.2 Hz | 65 mm, never | **2 mm, converged at 21 s** | 8 mm, converged at 60 s | 27 mm |
+| radial 8 cm, 15 cycles | 65 mm, never | 98 mm, never | 86 mm, never | 30 mm |
+
+LS observer bearing-only error (mm) over time:
+
+| run | 10 s | 20 s | 30 s | 45 s | 60 s |
+|---|---|---|---|---|---|
+| active 3 cm  | 85 | 59 | 48 | 41 | 30 |
+| active 6 cm  | 44 | 20 | 15 | 13 | 14 |
+| active 12 cm | 30 | 13 | 8 | 3 | 2 |
+| radial       | 73 | 81 | 90 | 98 | 98 |
+
+Reading: the decay rate scales with the excitation (amplitude over range): doubling the amplitude
+roughly halves the error at every time, consistent with the persistency-of-excitation bound
+(V_dot <= -k |P e|^2, with the line-of-sight rotation setting how much of e is seen). Radial motion
+of comparable size, which does not rotate the line of sight, gives no convergence at all; the LS
+estimate even drifts away (98 mm) because the along-ray direction is unobservable. The with-range
+numbers are flat at ~28 mm in every run: the calibration offset again.
