@@ -35,7 +35,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from eih.camera import Frame, Intrinsics, capture_preflight  # noqa: E402
 from eih.config import data_dir, load_config  # noqa: E402
 from eih.frames import matrix_to_quat_xyzw  # noqa: E402
-from eih.tags import TagDetection, TagDetector, draw_detections, to_gray  # noqa: E402
+from eih.tags import TagDetection, TagDetector, depth_at_tag, draw_detections, to_gray  # noqa: E402
 
 
 def jetson_stamp() -> str:
@@ -95,7 +95,8 @@ def open_source(args: argparse.Namespace, cam_cfg: dict[str, Any]) -> Any:
     if serial is None:
         raise SystemExit("no camera serial configured (camera.serial) and no --serial given")
     return ZedCamera(serial=int(serial), resolution=str(cam_cfg.get("resolution", "HD1200")), fps=int(cam_cfg.get("fps", 30)),
-                     depth_mode=str(cam_cfg.get("depth_mode", "NONE")), sdk_verbose=bool(cam_cfg.get("sdk_verbose", False))).open()
+                     depth_mode=str(cam_cfg.get("depth_mode", "NONE")), sdk_verbose=bool(cam_cfg.get("sdk_verbose", False)),
+                     depth_min_m=float(cam_cfg.get("depth_min_m", 0.2))).open()
 
 
 # ---------------------------------------------------------------------------- live detections
@@ -230,6 +231,10 @@ class CamRerun:
 
 # ---------------------------------------------------------------------------- main
 
+def _r(x: float | None, nd: int = 4) -> float | None:
+    return None if x is None else round(x, nd)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", default=None)
@@ -335,6 +340,7 @@ def main() -> int:
                         "id": d.tag_id, "t_cam": None if d.t_cam is None else d.t_cam.round(5).tolist(),
                         "q_cam_xyzw": None if d.R_cam is None else matrix_to_quat_xyzw(d.R_cam).round(6).tolist(),
                         "corners": d.corners.round(2).tolist(), "margin": round(d.decision_margin, 1), "pose_err": d.pose_err,
+                        "depth_z_m": _r(depth_at_tag(frame.depth, d.corners)),   # stereo ground truth for t_cam[2]; None without depth
                     } for d in dets],
                 }
                 f.write(json.dumps(rec) + "\n")
@@ -349,7 +355,8 @@ def main() -> int:
 
                     cv2.imwrite(str(session / f"cam_frame_{frame.index:06d}.png"), draw_detections(frame.image_bgr, dets))
                 if args.print_every and n % args.print_every == 0:
-                    tag_txt = " ".join(f"id{d.tag_id}" + (f"@{d.t_cam[2]:.3f}m" if d.t_cam is not None else "") for d in dets) or "none"
+                    tag_txt = " ".join(f"id{t['id']}" + (f"@{t['t_cam'][2]:.3f}m" if t["t_cam"] else "") + (f"/stereo{t['depth_z_m']:.3f}m" if t["depth_z_m"] else "")
+                                       for t in rec["tags"]) or "none"
                     print(f"[{jetson_stamp()}] frame {frame.index:6d} age {(frame.host_ts_ns - frame.image_ts_ns) / 1e6:5.1f}ms detect {latency * 1e3:5.1f}ms tags: {tag_txt}")
                 if args.max_frames and n >= args.max_frames:
                     break

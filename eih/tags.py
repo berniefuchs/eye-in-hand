@@ -194,3 +194,25 @@ def draw_detections(image_bgr: np.ndarray, dets: list[TagDetection]) -> np.ndarr
             label += f" ({x:+.3f}, {y:+.3f}, {z:.3f}) m"
         cv2.putText(img, label, (c[0] + 8, c[1] - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
     return img
+
+
+def depth_at_tag(depth: np.ndarray | None, corners: np.ndarray, shrink: float = 0.5) -> float | None:
+    """Median stereo depth (metres, Z along the optical axis) over the inner part of the tag quad.
+
+    The quad is shrunk towards its centre by `shrink` so the border pixels, where stereo
+    matching smears over the edge, are left out. Returns None without a depth map or
+    without valid (finite, positive) pixels; comparable to TagDetection.t_cam[2].
+    """
+    if depth is None:
+        return None
+    import cv2
+
+    c = np.asarray(corners, float)
+    inner = c.mean(axis=0) + shrink * (c - c.mean(axis=0))
+    mask = np.zeros(depth.shape[:2], np.uint8)
+    cv2.fillConvexPoly(mask, np.round(inner).astype(np.int32), 1)
+    vals = depth[mask.astype(bool)]
+    vals = vals[np.isfinite(vals) & (vals > 0)]
+    if vals.size < 5:
+        return None
+    return float(np.median(vals))

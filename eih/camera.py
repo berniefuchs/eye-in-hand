@@ -60,6 +60,8 @@ class Frame:
     host_ts_ns: int
     """Jetson wall clock (time.time_ns()) right after grab() returned."""
     index: int
+    depth: np.ndarray | None = None
+    """(H, W) float32 metres, Z along the left optical axis (sl.MEASURE.DEPTH); None when depth_mode is NONE."""
 
 
 def list_cameras() -> list[dict[str, Any]]:
@@ -255,11 +257,14 @@ class ZedCamera:
         fps: int = 30,
         depth_mode: str = "NONE",
         sdk_verbose: bool = False,
+        depth_min_m: float = 0.2,
     ) -> None:
         self.serial_requested = serial
         self.resolution_name = resolution
         self.fps_requested = fps
         self.depth_mode_name = depth_mode
+        self.depth_enabled = depth_mode.upper() != "NONE"
+        self.depth_min_m = float(depth_min_m)
         self.sdk_verbose = sdk_verbose
 
         self._sl: Any = None
@@ -285,6 +290,8 @@ class ZedCamera:
         init.depth_mode = getattr(sl.DEPTH_MODE, self.depth_mode_name)
         init.coordinate_units = sl.UNIT.METER
         init.sdk_verbose = 1 if self.sdk_verbose else 0
+        if self.depth_enabled:
+            init.depth_minimum_distance = self.depth_min_m   # metres (coordinate_units); the SDK clamps to the camera's minimum
         if self.serial_requested is not None:
             init.set_from_serial_number(int(self.serial_requested))
 
@@ -297,8 +304,9 @@ class ZedCamera:
             raise RuntimeError(f"ZED open failed (serial={self.serial_requested}): {err}")
         self._cam = cam
         note_camera_session_started()
-        self._runtime = sl.RuntimeParameters(enable_depth=False)
+        self._runtime = sl.RuntimeParameters(enable_depth=self.depth_enabled)
         self._mat = sl.Mat()
+        self._depth_mat = sl.Mat()
 
         info = cam.get_camera_information()
         cfg = info.camera_configuration
@@ -342,7 +350,11 @@ class ZedCamera:
         self._cam.retrieve_image(self._mat, sl.VIEW.LEFT)
         image_ts_ns = int(self._cam.get_timestamp(sl.TIME_REFERENCE.IMAGE).get_nanoseconds())
         image = _to_bgr(self._mat.get_data())
-        frame = Frame(image_bgr=image, image_ts_ns=image_ts_ns, host_ts_ns=host_ts_ns, index=self._index)
+        depth = None
+        if self.depth_enabled:
+            self._cam.retrieve_measure(self._depth_mat, sl.MEASURE.DEPTH)
+            depth = np.array(self._depth_mat.get_data(), dtype=np.float32, copy=True)   # invalid pixels are nan/inf
+        frame = Frame(image_bgr=image, image_ts_ns=image_ts_ns, host_ts_ns=host_ts_ns, index=self._index, depth=depth)
         self._index += 1
         return frame
 

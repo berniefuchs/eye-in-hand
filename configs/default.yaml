@@ -7,7 +7,9 @@ camera:
   serial: 97064762        # ZED X Nano on the wrist (club ZED X is 41766967)
   resolution: HD1200      # sl.RESOLUTION name: HD1200 | HD1080 | SVGA | ...
   fps: 30
-  depth_mode: NONE        # sl.DEPTH_MODE name; NONE = rectified images only (tag tests)
+  depth_mode: ULTRA       # sl.DEPTH_MODE name; NONE = images only. ULTRA = classic stereo, no neural model optimisation
+                          # (NEURAL* would optimise a TensorRT engine on first use, many minutes). Logged as depth_z_m per tag.
+  depth_min_m: 0.2        # depth_minimum_distance; the SDK clamps to the camera's minimum
   sdk_verbose: false
 
 tags:
