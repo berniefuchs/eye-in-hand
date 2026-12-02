@@ -29,27 +29,43 @@ from eih.arm_safety import N_ARM, ForwardKinematics  # noqa: E402
 from eih.config import load_config  # noqa: E402
 
 
-def solve_ik(fk: ForwardKinematics, q0: np.ndarray, target: np.ndarray, margin: float, iters: int = 300) -> tuple[np.ndarray, float]:
+def solve_ik(fk: ForwardKinematics, q0: np.ndarray, target: np.ndarray, margin: float, iters: int = 400,
+             tips_dir: np.ndarray | None = None, body: str = "gripper") -> tuple[np.ndarray, float, float]:
+    """Position IK for grasp_site; optionally also align the fingertip direction (the gripper body's
+    -z axis, grasp_site sits at -z) with tips_dir in the base frame. Returns (q, pos residual m, angle residual rad)."""
     import mujoco
 
     q = q0.copy()
     lo, hi = fk.joint_lo + margin, fk.joint_hi - margin
     jacp = np.zeros((3, fk.model.nv)); jacr = np.zeros((3, fk.model.nv))
+    jbp = np.zeros((3, fk.model.nv)); jbr = np.zeros((3, fk.model.nv))
+    bid = fk.body_id(body)
+    want = None if tips_dir is None else np.asarray(tips_dir, float) / np.linalg.norm(tips_dir)
+    ang = 0.0
     for _ in range(iters):
         p = fk.site_pos(q)
         e = target - p
-        if np.linalg.norm(e) < 1e-5:
-            break
-        mujoco.mj_comPos(fk.model, fk.data)              # cdof, needed by mj_jacSite (site_pos ran mj_kinematics at q)
+        mujoco.mj_comPos(fk.model, fk.data)              # cdof, needed by the Jacobians (site_pos ran mj_kinematics at q)
         mujoco.mj_jacSite(fk.model, fk.data, jacp, jacr, fk.site_id)
-        J = jacp[:, :N_ARM]
+        J = jacp[:, :N_ARM]; err = e
+        if want is not None:
+            R = fk.data.xmat[bid].reshape(3, 3)
+            dvec = R @ np.array([0.0, 0.0, -1.0])
+            ang = float(np.arccos(np.clip(dvec @ want, -1, 1)))
+            mujoco.mj_jacBody(fk.model, fk.data, jbp, jbr, bid)
+            # d(dvec)/dt = w x dvec = -[dvec]_x w  ->  J_dir = -[dvec]_x J_w
+            skew = np.array([[0, -dvec[2], dvec[1]], [dvec[2], 0, -dvec[0]], [-dvec[1], dvec[0], 0]])
+            J = np.vstack([J, -skew @ jbr[:, :N_ARM]])
+            err = np.concatenate([e, want - dvec])
+        if np.linalg.norm(e) < 1e-5 and ang < 1e-3:
+            break
         lam = 0.02
-        dq = J.T @ np.linalg.solve(J @ J.T + lam**2 * np.eye(3), e)
+        dq = J.T @ np.linalg.solve(J @ J.T + lam**2 * np.eye(J.shape[0]), err)
         N = np.eye(N_ARM) - np.linalg.pinv(J) @ J
         dq += 0.1 * (N @ (q0 - q))                       # stay near the start pose
         step = np.clip(dq, -0.05, 0.05)
         q = np.clip(q + step, lo, hi)
-    return q, float(np.linalg.norm(target - fk.site_pos(q)))
+    return q, float(np.linalg.norm(target - fk.site_pos(q))), ang
 
 
 def main() -> int:
@@ -63,6 +79,8 @@ def main() -> int:
     p.add_argument("--name", default="reach_point")
     p.add_argument("--config", default="configs/default.yaml")
     p.add_argument("--margin", type=float, default=0.08, help="joint-limit margin for the IK (rad)")
+    p.add_argument("--tips-dir", type=float, nargs=3, default=None,
+                   help="desired fingertip direction in the base frame, e.g. 0 -1 0 = gripper horizontal pointing at the tag")
     args = p.parse_args()
 
     from arm_supervisor import build_sim_robot   # kinematic model only
@@ -70,13 +88,15 @@ def main() -> int:
     q0 = np.asarray(args.q, float)
     a = np.asarray(args.approach, float); a /= np.linalg.norm(a)
     goal = np.asarray(args.target, float) + args.standoff * a
-    q1, resid = solve_ik(fk, q0, goal, args.margin)
+    q1, resid, ang = solve_ik(fk, q0, goal, args.margin, tips_dir=args.tips_dir)
     p0, p1 = fk.site_pos(q0), fk.site_pos(q1)
+    if args.tips_dir:
+        print(f"fingertip direction: {np.degrees(ang):.1f} deg from {args.tips_dir}")
     print(f"fingertips now {p0.round(4).tolist()} -> goal {goal.round(4).tolist()} (target {np.asarray(args.target).round(4).tolist()} + {args.standoff} m stand-off)")
     print(f"IK: q {q1.round(4).tolist()}, residual {resid * 1e3:.2f} mm, max joint change {np.abs(q1 - q0).max():.3f} rad, "
           f"min limit margin {min((q1 - fk.joint_lo).min(), (fk.joint_hi - q1).min()):.3f} rad")
-    if resid > 0.003:
-        print("IK did not reach the goal within 3 mm; not writing the trajectory"); return 2
+    if resid > 0.003 or ang > np.radians(3):
+        print("IK did not reach the goal within 3 mm / 3 deg; not writing the trajectory"); return 2
     out = REPO_ROOT / "configs" / "trajectories" / f"{args.name}.yaml"
     fmt = lambda q: "[" + ", ".join(f"{v:.4f}" for v in q) + "]"
     head = (f"# Fingertips to {goal.round(4).tolist()} (estimate {np.asarray(args.target).round(4).tolist()} with {args.standoff} m stand-off "
