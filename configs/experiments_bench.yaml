@@ -18,8 +18,8 @@ conditions:
   active:   { mode: active,   duration_s: 12.0 }
 gaze:                          # active condition (eih.gaze.GazeGains)
   k_gaze: 2.0
-  amplitude_m: 0.06             # bench: first real active runs, small sweep (sim used 0.15)
+  amplitude_m: 0.12             # bench run 2: 12 cm sweep (first real run used 0.06, sim 0.15)
   freq_hz: 0.2
-  qdot_max: 0.4
+  qdot_max: 0.6
   damping: 0.05
 tick_rate_hz: 50

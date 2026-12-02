@@ -1,0 +1,30 @@
+# Long lateral sweep for the folded bench pose: base joint +-0.4 rad at 0.2 Hz, 12 cycles, 60 s.
+# Same duration and roughly the same camera travel as the 60 s active run (experiments_bench.yaml).
+name: sweep_j1_long
+relative: true
+waypoints:
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 1.25 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [-0.40, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 2.50 }
+  - { dq: [ 0.00, 0.0, 0.0, 0.0, 0.0, 0.0], duration_s: 1.25 }
