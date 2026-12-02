@@ -164,3 +164,13 @@ roughly halves the error at every time, consistent with the persistency-of-excit
 of comparable size, which does not rotate the line of sight, gives no convergence at all; the LS
 estimate even drifts away (98 mm) because the along-ray direction is unobservable. The with-range
 numbers are flat at ~28 mm in every run: the calibration offset again.
+
+# Second placement (22:51-22:55, same boot as the sweep)
+
+Board moved to ~0.67 m from the camera (tag low in the image, pixel (1053, 800)). Static 60 s in hold,
+22:51:13-22:52:14, 1615 frames: with-range estimate **[-0.1281, -0.8054, 0.1476]** (LS and EKF agree to 0.1 mm).
+Probe: the arm could not quite reach (joint limits); fingertips held 53 s at [-0.076, -0.7845, 0.136],
+reported "exactly 5 mm in front of the middle" -> tag centre ~ **[-0.076, -0.7895, 0.136]**.
+Offset estimate - probe: (-52, -16, +12) mm, 56 mm, vs (-22, -13, +11) mm = 27 mm at placement 1
+(0.43 m). The offset grows with range: not a pure hand-eye translation (constant magnitude) but
+mostly rotation/scale in the vision chain, see the camera-frame decomposition in the evaluation notes.
