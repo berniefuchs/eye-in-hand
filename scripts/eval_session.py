@@ -55,7 +55,7 @@ def evaluate(session: Session, p0: np.ndarray, truth: np.ndarray | None, use_ran
         if truth is not None:
             err = np.linalg.norm(traj - truth, axis=1)
             rec.update({"final_error_m": float(err[-1]), "initial_error_m": float(np.linalg.norm(p0 - truth)),
-                        "t_converge_s": time_to_converge(t, err, tol), "err_curve": err.round(5).tolist()})
+                        "t_converge_s": time_to_converge(t, err, tol), "err_curve": err.round(5).tolist(), "t_curve": np.asarray(t).round(3).tolist()})
             if isinstance(est, EKF):
                 rec["nees"] = est.nees(truth)
         out["estimators"][est.name] = rec
