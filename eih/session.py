@@ -109,6 +109,28 @@ class Session:
             out.append(Measurement(t=(rec[time_key] - t0) / 1e9, cam_pos=pose[0], cam_R=pose[1], pixel=centre, range_m=rng))
         return out
 
+    # ----------------------------------------------------------- time windows
+
+    def window(self, t0_ns: int | None, t1_ns: int | None) -> "Session":
+        """Copy of the session with the camera records (and state ticks, with a 1 s guard band for
+        pose interpolation) limited to [t0_ns, t1_ns] on the Jetson clock (host_ts_ns)."""
+        lo = -1 if t0_ns is None else int(t0_ns)
+        hi = 1 << 62 if t1_ns is None else int(t1_ns)
+        guard = 1_000_000_000
+        cam = [r for r in self.camera if lo <= int(r["host_ts_ns"]) <= hi]
+        state = [r for r in self.state if lo - guard <= int(r["host_ts_ns"]) <= hi + guard]
+        return Session(self.path, state, cam, self.camera_info, self.truth)
+
+    def mode_segments(self) -> list[tuple[str, int, int]]:
+        """(mode, start_ns, end_ns) for every mode interval in events.jsonl, in order."""
+        ev = _read_jsonl(self.path / "events.jsonl") if (self.path / "events.jsonl").exists() else []
+        modes = [(str(e["msg"]).split(" ")[0], int(e["host_ts_ns"])) for e in ev if e.get("kind") == "mode"]
+        end = int(self.state[-1]["host_ts_ns"]) if self.state else 1 << 62
+        out = []
+        for k, (m, t) in enumerate(modes):
+            out.append((m, t, modes[k + 1][1] if k + 1 < len(modes) else end))
+        return out
+
     def tag_ids(self) -> list[int]:
         return sorted({g["id"] for r in self.camera for g in (r.get("tags") or [])})
 

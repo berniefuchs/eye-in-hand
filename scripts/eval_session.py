@@ -12,6 +12,7 @@ Metrics: final error, time until the error stays below --tol, EKF NEES.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 import sys
 from pathlib import Path
@@ -61,6 +62,22 @@ def evaluate(session: Session, p0: np.ndarray, truth: np.ndarray | None, use_ran
     return out
 
 
+def _clock(ns: int) -> str:
+    return datetime.fromtimestamp(ns / 1e9).strftime("%H:%M:%S")
+
+
+def _parse_time(text: str | None, day_ns: int) -> int | None:
+    """'HH:MM:SS' on the day of day_ns (local clock) or a full ISO time -> UNIX ns."""
+    if not text:
+        return None
+    if len(text) <= 8 and text.count(":") == 2:
+        d = datetime.fromtimestamp(day_ns / 1e9)
+        hh, mm, ss = (float(x) for x in text.split(":"))
+        d = d.replace(hour=int(hh), minute=int(mm), second=int(ss), microsecond=int((ss % 1) * 1e6))
+        return int(d.timestamp() * 1e9)
+    return int(datetime.fromisoformat(text).timestamp() * 1e9)
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("session")
@@ -74,11 +91,36 @@ def main() -> int:
     p.add_argument("--rerun", action="store_true", help="replay the session with the estimates into a rerun web viewer (ports from configs/arm.yaml)")
     p.add_argument("--rrd", default=None, help="with --rerun: save the recording to this .rrd file instead of serving")
     p.add_argument("--speed", type=float, default=1.0, help="with --rerun: playback speed (0 = as fast as possible)")
+    p.add_argument("--from", dest="t_from", default=None, help="window start, local clock HH:MM:SS (session day) or ISO time")
+    p.add_argument("--to", dest="t_to", default=None, help="window end, same format")
+    p.add_argument("--segment", default=None,
+                   help="use one mode interval from events.jsonl instead of --from/--to: e.g. scripted:1 (first scripted run), "
+                        "scripted:2, active:1, hold:3 (hold intervals count from the session start); list with --segments")
+    p.add_argument("--segments", action="store_true", help="list the mode intervals of the session and exit")
     args = p.parse_args()
 
     cam_dir = None if not args.camera_session else (Path(args.camera_session) if Path(args.camera_session).is_absolute() else REPO_ROOT / args.camera_session)
     s = Session.load(args.session if Path(args.session).is_absolute() else REPO_ROOT / args.session, cam_dir)
     print(s.summary())
+    if args.segments:
+        counts: dict[str, int] = {}
+        for mode, t0, t1 in s.mode_segments():
+            counts[mode] = counts.get(mode, 0) + 1
+            n_cam = sum(1 for r in s.camera if t0 <= int(r["host_ts_ns"]) <= t1)
+            print(f"  {mode}:{counts[mode]:<2d} {_clock(t0)} - {_clock(t1)}  {(t1 - t0) / 1e9:6.1f} s  {n_cam} camera frames")
+        return 0
+    if args.segment:
+        mode, _, k = args.segment.partition(":")
+        k = int(k or 1)
+        segs = [(a, b) for m, a, b in s.mode_segments() if m == mode]
+        if k < 1 or k > len(segs):
+            print(f"no segment {args.segment}; the session has {len(segs)} '{mode}' interval(s), see --segments"); return 2
+        s = s.window(*segs[k - 1])
+        print(f"segment {args.segment}: {_clock(segs[k - 1][0])} - {_clock(segs[k - 1][1])}, {len(s.camera)} camera frames")
+    elif args.t_from or args.t_to:
+        day = s.state[0]["host_ts_ns"] if s.state else 0
+        s = s.window(_parse_time(args.t_from, day), _parse_time(args.t_to, day))
+        print(f"window {args.t_from} - {args.t_to}: {len(s.camera)} camera frames")
     truth = None
     if args.truth is not None:
         truth = np.array(args.truth)
