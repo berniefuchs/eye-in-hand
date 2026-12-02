@@ -87,6 +87,7 @@
 \end{itemize}
 
 \subsection{Nonlinear observer}
+\label{sec:observer}
 \begin{equation}
   \dot{\vphat} = -k_t\,\Pb\,(\vphat-\vc) - k_r\,\vb\vb^{\mathsf T}(\vphat-\vc-r\vb),
   \qquad \Pb = \bm{I}-\vb\vb^{\mathsf T},
@@ -103,6 +104,7 @@
 \end{itemize}
 
 \subsection{Motion conditions and trajectory generation}
+\label{sec:gaze}
 \begin{itemize}
   \item Minimum-jerk joint trajectories for the scripted sweeps; for active motion a gaze law centres the tag and the sideways sweep runs in its null space.
 \end{itemize}
@@ -114,11 +116,91 @@
 
 % =============================================================================
 \section{Results}
+
+\subsection{Simulation}
 \begin{itemize}
   \item With range, every estimator converges in every condition.
   \item Bearing-only, only motion across the line of sight helps; the active sweep helps most.
   \item The observer's error decreases monotonically; its rate is set by the parallax the motion provides.
 \end{itemize}
+
+\subsection{Bench experiments}
+\label{sec:bench}
+
+\paragraph{Setup.}
+All bench data was recorded on 1 December 2026 with the YAM arm, the ZED~X~Nano on the printed wrist mount and a $157\,\mathrm{mm}$ ArUco $4{\times}4$ marker (id~1) glued to cardboard and clamped on the bench, $0.43$ to $0.68\,\mathrm{m}$ in front of the camera. Images were taken at $1920{\times}1200$ and about $16$ frames per second (stereo depth enabled), the arm state at $50\,\mathrm{Hz}$ with Jetson timestamps on both. The tag pose comes from the four corners by planar PnP; the stereo depth at the tag centre is logged next to it. In a static view the two ranges agree to $2\,\mathrm{mm}$ (corner range $0.410\,\mathrm{m}$, stereo $0.408\,\mathrm{m}$), the corner jitter is $0.2\,\mathrm{px}$ and the range jitter $0.3\,\mathrm{mm}$ over $655$ frames, so the pixel noise $\sigma_{px}=1$ used in simulation is conservative.
+
+\paragraph{Calibration.}
+The camera-to-flange transform was identified from 22 wrist poses with the tag in view (Park--Martin solution of $AX=XB$ on the 11 stationary frames): a translation of $(18.8,\ -61.2,\ 110.9)$~mm and a roll--pitch--yaw rotation of $(20.8,\ -1.3,\ -177.0)$ degrees in the gripper frame, with a tag-position residual of $3.4\,\mathrm{mm}$ median and $9.9\,\mathrm{mm}$ maximum across the views. Ground truth was obtained by probing: the arm floats, the closed fingertips are placed on the tag centre by hand and the position of the model's tool centre is read from the joint encoders. Two probes of the same placement agreed to $1\,\mathrm{mm}$, a third to $6\,\mathrm{mm}$.
+
+\paragraph{Conditions.}
+Four $60\,\mathrm{s}$ conditions were run from one hand-placed pose, Fig.~\ref{fig:paths}: \emph{static} (hold), \emph{scripted lateral} (base joint $\pm0.4\,\mathrm{rad}$ at $0.2\,\mathrm{Hz}$, about $8\,\mathrm{cm}$ of camera travel each way, the tag crossing most of the image), \emph{radial} (an optical-axis step of $8\,\mathrm{cm}$ from the camera Jacobian, 15 cycles), and \emph{active} (the gaze controller of Sec.~\ref{sec:gaze}, sideways excitation of $12\,\mathrm{cm}$ at $0.2\,\mathrm{Hz}$, joint rates capped at $0.6\,\mathrm{rad/s}$; the tag stayed within $34\,\mathrm{px}$ of the image centre and was seen in $1493$ of $1495$ control ticks). The active run was repeated with $3$ and $6\,\mathrm{cm}$ amplitude. All estimators start $0.27\,\mathrm{m}$ from the truth with the gains used in simulation.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.8\linewidth]{fig_paths.pdf}
+  \caption{Camera motion and gaze on the bench. Top: lateral camera displacement during the three $60\,\mathrm{s}$ conditions. Bottom: distance of the tag from the image centre. The scripted sweep moves the tag across the image; the active sweep keeps it centred while moving the camera the same amount.}
+  \label{fig:paths}
+\end{figure}
+
+\paragraph{With range.}
+With the corner-based range as a measurement every estimator converges in every condition to the same point within $2\,\mathrm{mm}$ (Table~\ref{tab:bench}, left). That point lies $27\,\mathrm{mm}$ from the probed tag centre. The offset is identical in all runs and all estimators, so it is not an estimation error; Sec.~\ref{sec:offset} shows it is a property of the vision chain. Driving the closed fingertips to the estimate by inverse kinematics put them on the cardboard surface $16\,\mathrm{mm}$ beside and above the centre, twice, within $1\,\mathrm{mm}$ of each other.
+
+\paragraph{Bearing only.}
+Without the range, the conditions separate as the theory predicts (Fig.~\ref{fig:conditions}, Table~\ref{tab:bench}, right). The static camera leaves the estimate on its initial line of sight. The radial motion, which does not rotate the line of sight, gives no convergence either; the least-squares estimate even drifts along the unobservable direction. The scripted lateral sweep brings the error to $3$ to $5\,\mathrm{cm}$ but does not settle, as the tag spends much of the sweep near the image border. The active sweep is the only condition in which a bearing-only estimator converges: the least-squares observer reaches $1\,\mathrm{cm}$ after $18$ to $21\,\mathrm{s}$ and ends at $2\,\mathrm{mm}$, the EKF at $8\,\mathrm{mm}$ after $60\,\mathrm{s}$, while the gradient observer~\eqref{eq:observer} with constant gain stays above $6\,\mathrm{cm}$ (Fig.~\ref{fig:estimators}). Measured against the probe, the bearing-only active estimate is as accurate as any estimate that used the range ($26$ vs.\ $27\,\mathrm{mm}$): the motion recovers the range information completely.
+
+\begin{table}[t]
+  \centering
+  \caption{Bench results, $60\,\mathrm{s}$ runs, final position error of the least-squares observer. With range: against the probed tag centre. Bearing only: against the with-range estimate of the same placement (the vision chain's own point), so that the calibration offset is excluded; the time to stay below $1\,\mathrm{cm}$ is given where it was reached.}
+  \label{tab:bench}
+  \begin{tabular}{lcccc}
+    \toprule
+    condition & motion & with range & bearing only & $t_{<1\,\mathrm{cm}}$ \\
+    \midrule
+    static            & none                      & $27.5\,\mathrm{mm}$ & $117\,\mathrm{mm}$ & -- \\
+    radial            & $8\,\mathrm{cm}$ along the axis & $30.3\,\mathrm{mm}$ & $98\,\mathrm{mm}$ & -- \\
+    scripted lateral  & $\pm 8\,\mathrm{cm}$ sideways   & $27.7\,\mathrm{mm}$ & $32\,\mathrm{mm}$ & -- \\
+    active, $3\,\mathrm{cm}$  & gaze + $3\,\mathrm{cm}$   & $28.3\,\mathrm{mm}$ & $30\,\mathrm{mm}$ & -- \\
+    active, $6\,\mathrm{cm}$  & gaze + $6\,\mathrm{cm}$   & $28.5\,\mathrm{mm}$ & $14\,\mathrm{mm}$ & -- \\
+    active, $12\,\mathrm{cm}$ & gaze + $12\,\mathrm{cm}$  & $27.4\,\mathrm{mm}$ & $2\,\mathrm{mm}$ & $18$--$21\,\mathrm{s}$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.8\linewidth]{fig_bench_conditions.pdf}
+  \caption{Bearing-only error of the least-squares observer on the bench for the four motion conditions, measured against the with-range estimate of the same placement. The initial error is $0.27\,\mathrm{m}$; the first bearing projects it onto the line of sight, after which only motion across the line of sight reduces it.}
+  \label{fig:conditions}
+\end{figure}
+
+\paragraph{Excitation.}
+Fig.~\ref{fig:excitation} shows the active run at three sweep amplitudes. Doubling the amplitude roughly halves the error at every instant: after $20\,\mathrm{s}$ the error is $59$, $20$ and $13\,\mathrm{mm}$ for $3$, $6$ and $12\,\mathrm{cm}$, after $60\,\mathrm{s}$ it is $30$, $14$ and $2\,\mathrm{mm}$. This is the persistency-of-excitation bound of Sec.~\ref{sec:observer} seen directly: the decay rate is set by how far the line of sight rotates per unit time, i.e.\ by amplitude over range. Together with the radial run it also shows the two sides of the observability argument on one bench: motion that rotates the ray converges at a rate proportional to the rotation, motion that does not rotate it never converges.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.8\linewidth]{fig_excitation.pdf}
+  \caption{Active condition at $3$, $6$ and $12\,\mathrm{cm}$ sweep amplitude ($0.2\,\mathrm{Hz}$), bearing only, least-squares observer. The dot marks where the error stays below $1\,\mathrm{cm}$.}
+  \label{fig:excitation}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.8\linewidth]{fig_estimators.pdf}
+  \caption{The three estimators on the $12\,\mathrm{cm}$ active run, bearing only. The gradient observer with constant gain is limited by the excitation and its rate does not improve with the gain (a sweep from $0.3$ to $20\,\mathrm{s^{-1}}$ changed the final error by less than $10\,\%$); the least-squares observer accumulates the information of the whole sweep.}
+  \label{fig:estimators}
+\end{figure}
+
+\paragraph{The systematic offset.}
+\label{sec:offset}
+To separate estimation from calibration the static run and the probe were repeated at three distances. Fig.~\ref{fig:offset} shows the difference between the with-range estimate and the probed centre, resolved in the camera frame. The component along the optical axis is a constant fraction of the range, $2.3$ to $2.7\,\%$; the transverse component is an angle of $3.1$ to $4.5^\circ$ in a fixed camera direction, and both grow with range. A fixed hand-eye translation error would give a constant offset, so the residual is dominated by the hand-eye rotation, which was identified from only $20^\circ$ of wrist motion at a single distance, and by a scale error that stereo and corner range share through the focal length. The estimators themselves are repeatable to $2\,\mathrm{mm}$ across conditions and to $1\,\mathrm{mm}$ when the arm is driven back to the same estimate.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.55\linewidth]{fig_offset.pdf}
+  \caption{Estimate minus probed tag centre at three placements, total and resolved along and across the optical axis. The growth with range identifies the residual as rotation and scale in the calibration chain, not as a translation.}
+  \label{fig:offset}
+\end{figure}
 
 % =============================================================================
 \section{Discussion and conclusion}
