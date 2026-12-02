@@ -193,3 +193,26 @@ Offset estimate - probe (-38, -12, -1) mm = 40 mm.
 The offset grows with range, roughly linearly: consistent with an angular (hand-eye rotation / camera
 tilt) error of a few degrees plus a ~2.4 % range scale, not with a fixed hand-eye translation. Placement
 2 was probed at the arm's reach limit and is the least certain probe.
+
+# Correction (2026-12-01 late): tag centre = diagonal intersection
+
+The corner centroid is not the image of the tag centre under perspective; the diagonal intersection is
+(checked against the PnP-projected centre: 0.7 px median vs 10-25 px for the centroid; the bench view is
+~20 deg off the tag normal). All evaluations were redone with it (eih.tags.quad_centre; session loader,
+synthetic camera, gaze controller). Static with-range estimates move by <= 4 mm (placement 1: 26.7 mm from
+probe 3, placement 3: 40.1, placement 2: 55.5). Bearing-only (vs the with-range point of the same session):
+
+| run | LS observer | EKF | gradient | LS vs probe 3 |
+|---|---|---|---|---|
+| static 60 s | 120 mm | 138 | 114 | 130 |
+| radial 60 s | 71 | 60 | 61 | 65 |
+| scripted lateral 60 s | 82 (13 mm at 10 s, then drifts) | 76 | 81 | 94 |
+| active 3 cm | 38 | 71 | 109 | |
+| active 6 cm | 22 | 40 | 96 | |
+| active 12 cm (sweep) | 5.8, <1 cm at 46 s | 6.1, <1 cm at 60 s | 66 | 23 |
+| active 12 cm (run 2) | 12 | 34 | 98 | 24 |
+
+The scripted lateral sweep got worse with the correct centre (was 32 mm): with the biased centroid the
+bearings happened to rotate more at the sweep ends and partly cancelled a calibration error. The sweep
+rotates the camera +-23 deg (vs +-7 deg for the gaze-constrained active sweep), so a hand-eye rotation
+error biases its triangulated depth; hypothesis to test in simulation (inject a 3 deg hand-eye error).
