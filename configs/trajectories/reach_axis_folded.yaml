@@ -1,0 +1,11 @@
+# Radial (optical-axis) move for the folded bench pose of 2026-12-01 (q ~ [-1.65, 0.00, 0.26, -0.21, 0.09, -0.06]):
+# joint step from the damped pseudo-inverse of the camera Jacobian with the calibrated camera offset,
+# +6 cm along the optical axis towards the tag with ~2.5 cm sideways drift. One-sided because the
+# shoulder (j2) sits at its lower limit there. Twice forward and back, 8 s.
+name: reach_axis_folded
+relative: true
+waypoints:
+  - { dq: [-0.130, 0.411, -0.190, 0.600, -0.129, 0.006], duration_s: 2.0 }
+  - { dq: [ 0.000, 0.000,  0.000, 0.000,  0.000, 0.000], duration_s: 2.0 }
+  - { dq: [-0.130, 0.411, -0.190, 0.600, -0.129, 0.006], duration_s: 2.0 }
+  - { dq: [ 0.000, 0.000,  0.000, 0.000,  0.000, 0.000], duration_s: 2.0 }
