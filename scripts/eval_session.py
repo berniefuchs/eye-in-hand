@@ -97,11 +97,32 @@ def main() -> int:
                    help="use one mode interval from events.jsonl instead of --from/--to: e.g. scripted:1 (first scripted run), "
                         "scripted:2, active:1, hold:3 (hold intervals count from the session start); list with --segments")
     p.add_argument("--segments", action="store_true", help="list the mode intervals of the session and exit")
+    p.add_argument("--recompute-cam-pose", action="store_true",
+                   help="recompute the camera pose from the logged joint angles with the hand-eye offset in --arm-config "
+                        "(for sessions logged before a (re)calibration)")
+    p.add_argument("--arm-config", default="configs/arm.yaml")
+    p.add_argument("--config", default="configs/default.yaml")
+    p.add_argument("--tag-size", type=float, default=None,
+                   help="true tag size (m); rescales the logged PnP ranges if the stream ran with another size (camera_info.json)")
     args = p.parse_args()
 
     cam_dir = None if not args.camera_session else (Path(args.camera_session) if Path(args.camera_session).is_absolute() else REPO_ROOT / args.camera_session)
     s = Session.load(args.session if Path(args.session).is_absolute() else REPO_ROOT / args.session, cam_dir)
     print(s.summary())
+    if args.tag_size:
+        k = s.rescale_tag_size(args.tag_size)
+        print(f"tag size {args.tag_size} m: PnP ranges rescaled by {k:.5f}")
+    if args.recompute_cam_pose:
+        from eih.arm_safety import ForwardKinematics
+        from eih.config import load_config
+        from eih.frames import rpy_to_matrix
+        sys.path.insert(0, str(REPO_ROOT / "scripts"))
+        from arm_supervisor import build_sim_robot   # only for the kinematic model path
+
+        camc = load_config(args.arm_config)["camera"]
+        fk = ForwardKinematics(build_sim_robot(load_config(args.config).get("arm", {}), None).xml_path, "grasp_site")
+        n = s.recompute_camera_poses(fk, camc["body"], np.asarray(camc["t_body_cam"], float), rpy_to_matrix(*camc["rpy_body_cam"]))
+        print(f"camera poses recomputed for {n} ticks with t_body_cam {camc['t_body_cam']} rpy {camc['rpy_body_cam']}")
     if args.segments:
         counts: dict[str, int] = {}
         for mode, t0, t1 in s.mode_segments():

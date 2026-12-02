@@ -309,7 +309,11 @@ def main() -> int:
     signal.signal(signal.SIGINT, _sig)
     signal.signal(signal.SIGTERM, _sig)
     signal.signal(signal.SIGUSR1, _reload)   # kill -USR1 <pid>: re-read configs/default.yaml (tag family, size, detector)
-    print(f"[config] tag family {tags_cfg.get('family')} size {tag_size} m; send SIGUSR1 to this process (pid {os.getpid()}) to reload the config without reopening the camera")
+    pid_file = REPO_ROOT / "run" / "cam.pid"
+    pid_file.parent.mkdir(parents=True, exist_ok=True)
+    pid_file.write_text(str(os.getpid()))
+    print(f"[config] tag family {tags_cfg.get('family')} size {tag_size} m; reload the config without reopening the camera with: "
+          f"kill -USR1 $(cat run/cam.pid)   (pid {os.getpid()}; never pkill/pgrep -f: the tmux shell wrapper matches too and dies)")
 
     n = n_fail = 0
     lat: list[float] = []

@@ -109,6 +109,41 @@ class Session:
             out.append(Measurement(t=(rec[time_key] - t0) / 1e9, cam_pos=pose[0], cam_R=pose[1], pixel=centre, range_m=rng))
         return out
 
+    # ----------------------------------------------------------- corrections
+
+    def rescale_tag_size(self, tag_size_m: float) -> float:
+        """The PnP translation scales linearly with the assumed tag size. If the stream logged the
+        tags with a wrong size (camera_info.json: tag_size_m), scale every t_cam by true/logged.
+        Returns the factor applied (1.0 when nothing is known about the logged size)."""
+        logged = float(self.camera_info.get("tag_size_m") or 0.0)
+        if logged <= 0 or tag_size_m <= 0:
+            return 1.0
+        k = tag_size_m / logged
+        if abs(k - 1.0) > 1e-9:
+            for r in self.camera:
+                for g in r.get("tags") or []:
+                    if g.get("t_cam") is not None:
+                        g["t_cam"] = [float(v) * k for v in g["t_cam"]]
+            self.camera_info["tag_size_m"] = tag_size_m
+        return k
+
+    def recompute_camera_poses(self, fk: Any, body: str, t_body_cam: np.ndarray, R_body_cam: np.ndarray) -> int:
+        """Replace cam_pos / cam_quat_xyzw in every state tick by FK(q) composed with the given
+        hand-eye offset, so a session can be evaluated with a calibration made after it was logged."""
+        from eih.frames import compose, matrix_to_quat_xyzw
+
+        n = 0
+        for r in self.state:
+            q = r.get("q")
+            if q is None:
+                continue
+            pb, Rb = fk.body_pose(np.asarray(q[:6], float), body)
+            c, R = compose(pb, Rb, t_body_cam, R_body_cam)
+            r["cam_pos"] = c.tolist()
+            r["cam_quat_xyzw"] = matrix_to_quat_xyzw(R).tolist()
+            n += 1
+        return n
+
     # ----------------------------------------------------------- time windows
 
     def window(self, t0_ns: int | None, t1_ns: int | None) -> "Session":

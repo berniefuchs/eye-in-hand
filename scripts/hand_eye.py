@@ -47,10 +47,13 @@ def main() -> int:
     p.add_argument("--still-window-s", type=float, default=0.25, help="stationary = joints moved < 0.002 rad over +- this window")
     p.add_argument("--write", action="store_true", help="write the result into configs/arm.yaml (camera section)")
     p.add_argument("--arm-config", default=str(REPO_ROOT / "configs" / "arm.yaml"))
+    p.add_argument("--tag-size", type=float, default=None, help="true tag size (m) if the stream logged with another size (rescales t_cam)")
     args = p.parse_args()
 
     cam_dir = None if not args.camera_session else (Path(args.camera_session) if Path(args.camera_session).is_absolute() else REPO_ROOT / args.camera_session)
     s = Session.load(args.session if Path(args.session).is_absolute() else REPO_ROOT / args.session, cam_dir)
+    if args.tag_size:
+        print(f"tag size {args.tag_size} m: PnP ranges rescaled by {s.rescale_tag_size(args.tag_size):.5f}")
     print(s.summary())
     sup_cfg = load_config(args.arm_config)
     body = str(sup_cfg["camera"].get("body", "gripper"))

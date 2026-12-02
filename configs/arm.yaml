@@ -38,8 +38,8 @@ camera:
   # printed mount exists; then measure/calibrate. Translation in m, rotation roll/pitch/yaw in rad
   # mapping flange axes to the optical frame (x right, y down, z forward).
   body: gripper
-  t_body_cam: [0.0178, -0.0624, 0.1088]   # hand-eye arm_20261201_211712
-  rpy_body_cam: [0.3608, -0.0202, -3.1043]
+  t_body_cam: [0.0188, -0.0612, 0.1109]   # hand-eye arm_20261201_211712
+  rpy_body_cam: [0.3622, -0.0227, -3.0898]
   # Nano left-camera intrinsics at HD1200 (read from the SDK 2026-11-19), used for the rerun frustum.
   intrinsics: { fx: 953.6, fy: 953.6, cx: 966.9, cy: 598.9, width: 1920, height: 1200 }
 
