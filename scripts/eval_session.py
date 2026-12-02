@@ -22,7 +22,7 @@ import numpy as np
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
-from eih.estimators import EKF, EKFNoise, LeastSquaresObserver, NonlinearObserver  # noqa: E402
+from eih.estimators import EKF, EKFNoise, LeastSquaresObserver, NonlinearObserver, ObserverGains  # noqa: E402
 from eih.sim_camera import range_sigma  # noqa: E402
 from eih.session import Session  # noqa: E402
 
@@ -36,7 +36,7 @@ def time_to_converge(t: np.ndarray, err: np.ndarray, tol: float) -> float | None
     return None if last == len(err) - 1 else float(t[last + 1])
 
 
-def evaluate(session: Session, p0: np.ndarray, truth: np.ndarray | None, use_range: bool, tol: float, tag_id: int | None = None) -> dict:
+def evaluate(session: Session, p0: np.ndarray, truth: np.ndarray | None, use_range: bool, tol: float, tag_id: int | None = None, k_t: float | None = None) -> dict:
     ms = session.measurements(tag_id=tag_id, use_range=use_range)
     if not ms:
         raise SystemExit("no measurements with a camera pose in this session")
@@ -46,7 +46,7 @@ def evaluate(session: Session, p0: np.ndarray, truth: np.ndarray | None, use_ran
     dist0 = float(ms[0].range_m) if ms[0].range_m else 0.5
     e0 = float(np.linalg.norm(p0 - truth)) if truth is not None else 0.25
     noise = EKFNoise(sigma_px=sigma_px, sigma_range=range_sigma(dist0, sigma_px, intr.fx, tag_size))
-    ests = [NonlinearObserver(p0, intr), LeastSquaresObserver(p0, intr), EKF(p0, intr, P0=max(e0, 0.05)**2, noise=noise)]
+    ests = [NonlinearObserver(p0, intr, gains=ObserverGains(k_t=k_t) if k_t else None), LeastSquaresObserver(p0, intr), EKF(p0, intr, P0=max(e0, 0.05)**2, noise=noise)]
     t = np.array([m.t for m in ms])
     out = {"n_measurements": len(ms), "duration_s": float(t[-1] - t[0]), "use_range": use_range, "estimators": {}}
     for est in ests:
@@ -102,6 +102,7 @@ def main() -> int:
                         "(for sessions logged before a (re)calibration)")
     p.add_argument("--arm-config", default="configs/arm.yaml")
     p.add_argument("--config", default="configs/default.yaml")
+    p.add_argument("--k-t", type=float, default=None, help="gradient observer transverse gain k_t (1/s); default from eih.estimators.ObserverGains")
     p.add_argument("--tag-size", type=float, default=None,
                    help="true tag size (m); rescales the logged PnP ranges if the stream ran with another size (camera_info.json)")
     args = p.parse_args()
@@ -149,7 +150,7 @@ def main() -> int:
         tid = args.tag_id if args.tag_id is not None else int(next(iter(s.truth["tags"])))
         truth = np.array(s.truth["tags"][str(tid)])
     p0 = np.array(args.p0) if args.p0 is not None else (truth + np.array([0.2, 0.15, -0.1]) if truth is not None else np.array([0.5, 0.0, 0.2]))
-    res = evaluate(s, p0, truth, not args.bearing_only, args.tol, args.tag_id)
+    res = evaluate(s, p0, truth, not args.bearing_only, args.tol, args.tag_id, args.k_t)
     print(f"{res['n_measurements']} measurements over {res['duration_s']:.1f} s, {'bearing + range' if res['use_range'] else 'bearing only'}, "
           f"initial error {np.linalg.norm(p0 - truth) if truth is not None else float('nan'):.3f} m, truth {None if truth is None else truth.round(3).tolist()}")
     for name, r in res["estimators"].items():
