@@ -31,8 +31,8 @@ from eih.config import load_config  # noqa: E402
 
 def solve_ik(fk: ForwardKinematics, q0: np.ndarray, target: np.ndarray, margin: float, iters: int = 400,
              tips_dir: np.ndarray | None = None, body: str = "gripper") -> tuple[np.ndarray, float, float]:
-    """Position IK for grasp_site; optionally also align the fingertip direction (the gripper body's
-    -z axis, grasp_site sits at -z) with tips_dir in the base frame. Returns (q, pos residual m, angle residual rad)."""
+    """Position IK for grasp_site; optionally also align the fingertip direction (from the gripper
+    body origin to grasp_site) with tips_dir in the base frame. Returns (q, pos residual m, angle residual rad)."""
     import mujoco
 
     q = q0.copy()
@@ -49,13 +49,14 @@ def solve_ik(fk: ForwardKinematics, q0: np.ndarray, target: np.ndarray, margin: 
         mujoco.mj_jacSite(fk.model, fk.data, jacp, jacr, fk.site_id)
         J = jacp[:, :N_ARM]; err = e
         if want is not None:
-            R = fk.data.xmat[bid].reshape(3, 3)
-            dvec = R @ np.array([0.0, 0.0, -1.0])
+            # fingertip direction = unit vector from the gripper body origin to grasp_site (world frame);
+            # its Jacobian is (I - d d^T)/|v| (J_site - J_body), with v the un-normalised vector.
+            v = fk.data.site_xpos[fk.site_id] - fk.data.xpos[bid]
+            dvec = v / np.linalg.norm(v)
             ang = float(np.arccos(np.clip(dvec @ want, -1, 1)))
             mujoco.mj_jacBody(fk.model, fk.data, jbp, jbr, bid)
-            # d(dvec)/dt = w x dvec = -[dvec]_x w  ->  J_dir = -[dvec]_x J_w
-            skew = np.array([[0, -dvec[2], dvec[1]], [dvec[2], 0, -dvec[0]], [-dvec[1], dvec[0], 0]])
-            J = np.vstack([J, -skew @ jbr[:, :N_ARM]])
+            J_dir = (np.eye(3) - np.outer(dvec, dvec)) @ (jacp[:, :N_ARM] - jbp[:, :N_ARM]) / np.linalg.norm(v)
+            J = np.vstack([J, J_dir])
             err = np.concatenate([e, want - dvec])
         if np.linalg.norm(e) < 1e-5 and ang < 1e-3:
             break
