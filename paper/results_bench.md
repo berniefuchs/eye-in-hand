@@ -75,7 +75,8 @@ stream, calibration at 0.157 loaded by the supervisor, so no offline corrections
 camera ~0.47 m from the tag. Runs: static (hold 21:58:52-21:59:52), lateral `sweep_j1_long`
 (base +-0.4 rad at 0.2 Hz, 12 cycles, tag across pixel x 561..1529), active (gaze controller, 0.12 m,
 0.2 Hz, qdot <= 0.6 rad/s, tag within 34 px of centre, 1495 commands, 1486 with the tag seen).
-Probe for this placement: pending (the cardboard may have moved during the pushed second probe).
+Probe 3 for this placement, after all touches (22:25:55-22:27:05, six still windows within 3 mm):
+**[-0.0907, -0.5501, 0.1250]**; 1 mm from probe 2 and 6 mm (x) from probe 1.
 
 With range, error vs probe 1 ([-0.0971, -0.5505, 0.1238]):
 
@@ -109,3 +110,26 @@ Bernhard's observation: the tips touched the tag surface exactly, and sat "a few
 above" the tag centre. So the probed plane is right (the estimate is ~12 mm behind the surface) and
 the lateral offset of the vision chain (~16 mm sideways, ~16 mm up) was confirmed by eye.
 A second approach along the same trajectory reproduced the touch (encoder difference < 1 mm).
+
+## Run 2 final numbers vs probe 3 ([-0.0907, -0.5501, 0.1250])
+
+With range:
+
+| condition | observer | LS observer | EKF |
+|---|---|---|---|
+| static 60 s  | 27.5 mm | 27.5 mm | 27.5 mm |
+| lateral 60 s | 31.0 | 27.7 | 28.4 |
+| active 60 s  | 26.6 | 27.4 | 27.4 |
+
+Bearing only:
+
+| condition | observer | LS observer | EKF |
+|---|---|---|---|
+| static 60 s  | 118 mm | 120 mm | 147 mm |
+| lateral 60 s | 90 | 49 | 44 |
+| active 60 s  | 102 | 26 | 30 |
+
+The bearing-only active LS estimate (26 mm from the probe) is as close to the probe as every
+with-range estimate (27 mm): bearings plus active motion recover the range information fully,
+and what is left is the common 27 mm calibration offset, confirmed by eye (tips on the plane,
+~16 mm sideways and up). Repeated IK touches reproduced the point to 1 mm.
