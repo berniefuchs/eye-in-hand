@@ -16,7 +16,7 @@ tags:
   family: aruco_4x4_50    # the garage tag is an OpenCV ArUco 4x4 marker, id 7 (identified 2026-12-01); tag36h11 for AprilTags
   # Edge length of the tag's outer black square, in metres. pupil-apriltags
   # (AprilTag 3) scales the pose estimate with this value.
-  size_m: 0.16            # garage tag, 16 cm square (assumed = outer black square edge; re-measure if the white border was included)
+  size_m: 0.157           # measured outer black square of the garage ArUco tag (2026-12-01); PnP range scales linearly with this
   nthreads: 6             # Orin Nano has 6 cores; measured 2026-11-22 (see ARM.md camera section)
   quad_decimate: 2.0      # 2.0: ~30 ms/frame on the Orin Nano at HD1200 (1.0: ~160 ms); corners are still refined at full res
   quad_sigma: 0.0
