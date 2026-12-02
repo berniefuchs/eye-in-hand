@@ -22,6 +22,23 @@ import numpy as np
 from eih.camera import Intrinsics
 
 
+def quad_centre(corners: np.ndarray) -> np.ndarray:
+    """Image of the 3D tag centre: the intersection of the quad's diagonals.
+
+    Perspective projection preserves incidence, so the diagonals of the projected square
+    still cross at the projection of its centre. The mean of the four corners does not:
+    under an oblique view it is biased towards the far side (5 px = 2.4 mm at 0.45 m for a
+    16 cm tag tilted 10 deg, 15 px = 7 mm at 40 deg). Corner order: any cyclic order.
+    Falls back to the mean if the quad is degenerate."""
+    c = np.asarray(corners, float)
+    (x1, y1), (x2, y2), (x3, y3), (x4, y4) = c[0], c[2], c[1], c[3]
+    d = (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+    if abs(d) < 1e-9:
+        return c.mean(axis=0)
+    a, b = x1 * y2 - y1 * x2, x3 * y4 - y3 * x4
+    return np.array([(a * (x3 - x4) - (x1 - x2) * b) / d, (a * (y3 - y4) - (y1 - y2) * b) / d])
+
+
 @dataclass
 class TagDetection:
     tag_id: int
@@ -72,7 +89,7 @@ class _ArucoBackend:
                 pts = cv2.cornerSubPix(gray, pts.astype(np.float32), (5, 5), (-1, -1),
                                        (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)).astype(float)
             d = types.SimpleNamespace(tag_id=int(i), tag_family=f"aruco", hamming=0, decision_margin=100.0,
-                                      corners=pts, center=pts.mean(axis=0), pose_t=None, pose_R=None, pose_err=None)
+                                      corners=pts, center=quad_centre(pts), pose_t=None, pose_R=None, pose_err=None)
             if estimate_tag_pose and camera_params is not None and tag_size:
                 fx, fy, cx, cy = camera_params
                 K = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]], float)
@@ -158,7 +175,7 @@ class TagDetector:
                 tag_id=int(r.tag_id),
                 family=str(fam),
                 corners=np.asarray(r.corners, dtype=float).reshape(4, 2),
-                center=np.asarray(r.center, dtype=float).reshape(2),
+                center=quad_centre(np.asarray(r.corners, dtype=float).reshape(4, 2)),
                 decision_margin=float(r.decision_margin),
                 hamming=int(r.hamming),
             )

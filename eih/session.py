@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from eih.camera import Intrinsics
+from eih.tags import quad_centre
 from eih.estimators import Measurement
 from eih.frames import quat_wxyz_to_matrix
 
@@ -102,7 +103,7 @@ class Session:
             if pose is None:
                 continue
             corners = np.asarray(g["corners"], float)
-            centre = corners.mean(axis=0)
+            centre = quad_centre(corners)                     # diagonal intersection = image of the 3D centre
             rng = None
             if use_range and g.get("t_cam") is not None:
                 rng = float(np.linalg.norm(g["t_cam"]))

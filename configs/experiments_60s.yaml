@@ -1,0 +1,13 @@
+# 60 s simulation set matching the bench runs of 2026-12-01 (sweep_j1_long, 0.12 m / 0.2 Hz active); see experiments.yaml for the 12 s set.
+start_pose: [0.0, 2.2, 1.8, 0.0, 0.0, 0.0, 1.0]
+tag: {id: 7, size_m: 0.16, distance_m: 0.45}
+camera: {sigma_px: 1.0}
+estimation: {initial_error_m: 0.25, seeds: 20, tol_m: 0.01}
+conditions:
+  static: {mode: hold, duration_s: 60.0}
+  lateral: {mode: scripted, trajectory: configs/trajectories/sweep_j1_long.yaml, hold_after_s: 0.0}
+  radial: {mode: scripted, trajectory: configs/trajectories/reach_j2j3_long.yaml,
+    hold_after_s: 4.0}
+  active: {mode: active, duration_s: 60.0}
+gaze: {k_gaze: 2.0, amplitude_m: 0.12, freq_hz: 0.2, qdot_max: 0.6, damping: 0.05}
+tick_rate_hz: 50

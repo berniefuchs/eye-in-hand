@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from eih.camera import Intrinsics
+from eih.tags import quad_centre
 from eih.frames import matrix_to_quat_xyzw
 
 
@@ -66,7 +67,7 @@ class SyntheticCamera:
         if px is None:
             return None
         px = px + self.rng.normal(0, self.sigma_px, px.shape)
-        centre = px.mean(axis=0)
+        centre = quad_centre(px)
         if not (0 <= centre[0] < self.intr.width and 0 <= centre[1] < self.intr.height):
             return None
         # Range as a planar PnP solve on the four corners would give it: unbiased, with a depth

@@ -35,6 +35,7 @@ sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 from eih.arm_modes import N_ARM, Trajectory  # noqa: E402
+from eih.tags import quad_centre  # noqa: E402
 from eih.arm_safety import ForwardKinematics, SafetyFilter, SafetyLimits  # noqa: E402
 from eih.camera import Intrinsics  # noqa: E402
 from eih.config import load_config  # noqa: E402
@@ -133,7 +134,7 @@ def run_trial(ts, cps, cRs, tag: Tag, intr: Intrinsics, sigma_px: float, p0: np.
         obs = obs_list[k] if obs_list is not None else cam.observe(c, R, tag)
         if obs is None:
             continue
-        centre = np.mean(obs["corners"], axis=0)
+        centre = quad_centre(obs["corners"])
         rng = float(np.linalg.norm(obs["t_cam"])) if use_range else None
         ms.append(Measurement(t=float(t), cam_pos=c, cam_R=R, pixel=centre, range_m=rng))
     ests = {"observer": NonlinearObserver(p0, intr), "ls_observer": LeastSquaresObserver(p0, intr),
@@ -337,6 +338,20 @@ def main() -> int:
 
     plot_paths(out_dir, paths, tag_pos)
     plot_convergence(out_dir, curves, conditions, tol)
+    # median error curve over seeds (on the first seed's time grid) per condition / measurement / estimator, for figures
+    results["curves"] = {}
+    for cond in conditions:
+        results["curves"][cond] = {}
+        for mode in ("range", "bearing"):
+            results["curves"][cond][mode] = {}
+            for e in ESTIMATORS:
+                runs = curves[cond][mode][e]
+                if not runs:
+                    continue
+                t = np.asarray(runs[0]["t"]); n = min(len(r["err"]) for r in runs)
+                E = np.array([np.asarray(r["err"][:n]) for r in runs])
+                results["curves"][cond][mode][e] = {"t": t[:n].round(3).tolist(), "median_m": np.median(E, axis=0).round(5).tolist(),
+                                                    "p25_m": np.percentile(E, 25, axis=0).round(5).tolist(), "p75_m": np.percentile(E, 75, axis=0).round(5).tolist()}
     (out_dir / "results.json").write_text(json.dumps(results, indent=1, default=float))
     lines = [f"# Simulated localization results ({datetime.now():%Y-%m-%d %H:%M})", "",
              f"Start camera {np.round(c0, 3).tolist()} m, tag at {np.round(tag_pos, 3).tolist()} m, {exp['tag']['distance_m']} m ahead; "

@@ -1,0 +1,46 @@
+# Radial sweep from the extended pose repeated 7x (56 s): reach_j2j3 cycles back to back, for the 60 s simulation set.
+name: reach_j2j3_long
+relative: true
+waypoints:
+- dq: &id001 [0.0, 0.4, 0.46, 0.0, 0.0, 0.0]
+  duration_s: 2.0
+- dq: &id002 [0.0, -0.4, -0.46, 0.0, 0.0, 0.0]
+  duration_s: 4.0
+- dq: &id003 [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  duration_s: 2.0
+- dq: *id001
+  duration_s: 2.0
+- dq: *id002
+  duration_s: 4.0
+- dq: *id003
+  duration_s: 2.0
+- dq: *id001
+  duration_s: 2.0
+- dq: *id002
+  duration_s: 4.0
+- dq: *id003
+  duration_s: 2.0
+- dq: *id001
+  duration_s: 2.0
+- dq: *id002
+  duration_s: 4.0
+- dq: *id003
+  duration_s: 2.0
+- dq: *id001
+  duration_s: 2.0
+- dq: *id002
+  duration_s: 4.0
+- dq: *id003
+  duration_s: 2.0
+- dq: *id001
+  duration_s: 2.0
+- dq: *id002
+  duration_s: 4.0
+- dq: *id003
+  duration_s: 2.0
+- dq: *id001
+  duration_s: 2.0
+- dq: *id002
+  duration_s: 4.0
+- dq: *id003
+  duration_s: 2.0

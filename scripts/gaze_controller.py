@@ -30,6 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
+from eih.tags import quad_centre  # noqa: E402
 from eih.arm_safety import ForwardKinematics  # noqa: E402
 from eih.arm_supervisor import send_command  # noqa: E402
 from eih.camera import Intrinsics  # noqa: E402
@@ -69,7 +70,7 @@ class LiveDetections:
         if not tags:
             self.last = None
             return None, None
-        px = np.mean(tags[0]["corners"], axis=0)
+        px = quad_centre(tags[0]["corners"])
         rng = float(np.linalg.norm(tags[0]["t_cam"])) if tags[0].get("t_cam") else None
         self.last = (time.monotonic(), px, rng)
         return px, rng
@@ -144,7 +145,7 @@ def main() -> int:
             if synth is not None:
                 x, y, z, w = st["cam_quat_xyzw"]; R = quat_wxyz_to_matrix([w, x, y, z]); c = np.array(st["cam_pos"])
                 obs = synth.observe(c, R, tag)
-                px = None if obs is None else np.mean(obs["corners"], axis=0)
+                px = None if obs is None else quad_centre(obs["corners"])
                 rng = None if obs is None else float(np.linalg.norm(obs["t_cam"]))
             else:
                 px, rng = live.poll()
