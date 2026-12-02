@@ -14,40 +14,55 @@ Pose: hand-placed, folded arm (shoulder at its lower limit), camera ~0.42 m from
 | radial | scripted:2, reach_axis_folded | 6 cm along the optical axis, twice, 8 s | 167 |
 | active | active:1, gaze_controller (experiments_bench: 6 cm, 0.2 Hz, qdot <= 0.4) | tag held within 43 px of centre, 6 cm sweep, 20 s | 424 |
 
-Ground truth: fingertips (grasp_site) on the tag centre in float mode, 21:38:37-21:39:14 (36.8 s still):
-**p_probe = [-0.0971, -0.5505, 0.1238] m**. Approach windows scatter within ~5 mm.
-Calibration solve put the tag at [-0.1128, -0.5644, 0.1323] (same vision chain as the estimators).
+Ground truth: fingertips (grasp_site, model tool centre) on the tag centre in float mode, two probes:
+21:38:37-21:39:14 (37 s still) **[-0.0971, -0.5505, 0.1238]** and 21:45:41-21:48:50 (189 s still)
+**[-0.0917, -0.5507, 0.1247]**; 5.4 mm apart (repeatability), mean [-0.0944, -0.5506, 0.1243].
+Tag measured 157 x 157 mm after the session (stream ran with 0.16): all numbers below use
+`--tag-size 0.157` (PnP ranges x 0.98125) and `--recompute-cam-pose` with the calibration redone
+at 0.157 m (t_body_cam [0.0188, -0.0612, 0.1109], rpy [0.3622, -0.0227, -3.0898]; residual median
+3.4 mm, max 9.9 mm, 1.25 deg RMS; tag at [-0.1114, -0.5595, 0.1337] by the calibration).
 
-## Final errors, initial estimate truth + [0.2, 0.15, -0.1] (0.27 m), tol 1 cm
+## Final errors vs probe 1, initial estimate truth + [0.2, 0.15, -0.1] (0.27 m), tol 1 cm
 
-With range (bearing + PnP range), error vs probe / vs calibration tag position:
-
-| condition | observer | LS observer | EKF |
-|---|---|---|---|
-| static  | 26.6 / 9.0 mm | 26.4 / 9.0 mm | 26.6 / 9.0 mm |
-| lateral | 27.2 / 10.1 | 25.1 / 9.4 | 26.7 / 9.2 |
-| radial  | 26.7 / 10.2 | 25.6 / 11.2 | 27.0 / 9.0 |
-| active  | 28.7 / 11.6 | 27.2 / 9.9 | 29.1 / 13.2 |
-
-All estimators and conditions agree with each other to ~2 mm at [-0.109, -0.568, 0.141]; the 26 mm
-against the probe is a systematic offset of the vision chain (hand-eye translation, tag size,
-fingertip model), not estimator error.
-
-Bearing only (no range), final error vs probe:
+With range (bearing + PnP range):
 
 | condition | observer | LS observer | EKF |
 |---|---|---|---|
-| static  | 130 mm | 130 mm | 162 mm |
-| lateral | 131 | 69 | 164 |
-| radial  | 130 | 120 | 156 |
-| active  | 134 | 36 | 79 |
+| static  | 23.9 mm | 23.8 mm | 23.9 mm |
+| lateral | 25.2 | 23.0 | 24.2 |
+| radial  | 24.3 | 23.7 | 24.4 |
+| active  | 25.9 | 24.5 | 26.3 |
+
+All estimators and conditions agree with each other to ~2 mm at [-0.108, -0.563, 0.142]. The ~24 mm
+against the probe (-11, -12, +18 mm) is a systematic offset of the vision chain. The range itself is
+right (PnP z 0.4098 m vs stereo 0.4078 m in the static window after the size correction), so it is
+the hand-eye translation (weakly observable from one tag place and 20 deg of wrist rotation, 3-10 mm
+per-frame residuals) and/or the fingertip model, not estimator error.
+
+Bearing only (no range), final error vs probe 1:
+
+| condition | observer | LS observer | EKF |
+|---|---|---|---|
+| static  | 128 mm | 129 mm | 161 mm |
+| lateral | 130 | 67 | 163 |
+| radial  | 129 | 119 | 155 |
+| active  | 134 | 39 | 80 |
 
 Ordering as predicted (active < lateral < radial ~ static) but no bearing-only run converged: the
 sweeps were 6-9 cm over 8-20 s against a 0.27 m initial error. The gradient observer with the
-simulation gains barely leaves the initial line of sight in that time.
+simulation gains barely leaves the initial line of sight in that time. A 60 s active run at the full
+0.15 m amplitude is the missing experiment.
 
 ## Camera noise (static window, 655 frames)
 
-PnP z 0.4176 m, sd 0.26 mm; stereo (ULTRA) z 0.4078 m, sd 2.5 mm; stereo - PnP = -9.8 mm.
+PnP z 0.4176 m (0.4098 m at 0.157), sd 0.26 mm; stereo (ULTRA) z 0.4078 m, sd 2.5 mm.
 Pixel centre jitter sd 0.18 px (x), 0.16 px (y); mean reprojection error 1.0 px.
 (sigma_px = 1.0 in experiments.yaml is conservative.)
+
+## Lessons
+
+- One camera open per boot still holds (SDK 5.6). The stream was lost once to a SIGUSR1 sent via
+  `pgrep -f` (the tmux shell wrapper matched and died, taking the stream): use `kill -USR1 $(cat run/cam.pid)`.
+- The supervisor's trajectory preview shares the FK object with the tick loop: a few hold ticks during a
+  preview log a wrong cam_pos (up to 26 mm). Harmless for the runs; fix by giving the preview its own FK.
+- The 4x4 ArUco dictionary produced spurious ids 17 and 37 from clutter; everything filters by tag id.
