@@ -113,3 +113,24 @@ ax.set_xlabel("range (cm)"); ax.set_ylabel("estimate $-$ probe (mm)"); ax.set_xl
 ax.set_title("Systematic offset vs range", fontsize=9, loc="left"); ax.legend(loc="upper left", fontsize=7)
 save(fig, "fig_offset")
 print("figures written to", OUT)
+
+# ---------------------------------------------------------------- 6. simulation: bearing-only median curves, 60 s set
+SIM = sorted((DATA.parent / "projects" / "eye-in-hand" / "data" / "sim_results").glob("*/results.json"))
+SIM = [p for p in SIM if "curves" in json.load(open(p))]
+if SIM:
+    r = json.load(open(SIM[-1])); cv = r["curves"]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.2, 2.8), sharey=True)
+    for cond, lab, col, ls in (("static", "static", C["violet"], "-"), ("radial", "radial", C["aqua"], "--"), ("lateral", "scripted lateral", C["orange"], "-"), ("active", "active, 12 cm", C["blue"], "-")):
+        c = cv[cond]["bearing"]["ls_observer"]; t = np.array(c["t"]); m = np.array(c["median_m"]) * 1e3
+        a1.plot(t, m, color=col, lw=1.6, ls=ls, label=lab)
+        if cond != "static":   # the static band spans the whole axis (error = initial error projected on the ray)
+            a1.fill_between(t, np.array(c["p25_m"]) * 1e3, np.array(c["p75_m"]) * 1e3, color=col, alpha=0.12, lw=0)
+    a1.axhline(10, color=C["muted"], lw=0.8, ls=":"); a1.set_xlim(0, 60); a1.set_ylim(0, 160); a1.set_xlabel("time (s)"); a1.set_ylabel("position error (mm), median and IQR")
+    a1.set_title("Simulation, bearing-only, LS observer", fontsize=9, loc="left"); a1.legend(loc="center right", fontsize=7)
+    for est, lab, col, ls in (("observer", "gradient observer", C["orange"], "-"), ("ekf", "EKF", C["aqua"], "--"), ("ls_observer", "LS observer", C["blue"], "-")):
+        c = cv["active"]["bearing"][est]; t = np.array(c["t"]); m = np.array(c["median_m"]) * 1e3
+        a2.plot(t, m, color=col, lw=1.6, ls=ls, label=lab); a2.fill_between(t, np.array(c["p25_m"]) * 1e3, np.array(c["p75_m"]) * 1e3, color=col, alpha=0.12, lw=0)
+    a2.axhline(10, color=C["muted"], lw=0.8, ls=":"); a2.set_xlim(0, 60); a2.set_xlabel("time (s)")
+    a2.set_title("Simulation, active, three estimators", fontsize=9, loc="left"); a2.legend(loc="upper right", fontsize=7)
+    save(fig, "fig_sim")
+    print("sim figure from", SIM[-1])
