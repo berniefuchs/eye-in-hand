@@ -174,3 +174,22 @@ reported "exactly 5 mm in front of the middle" -> tag centre ~ **[-0.076, -0.789
 Offset estimate - probe: (-52, -16, +12) mm, 56 mm, vs (-22, -13, +11) mm = 27 mm at placement 1
 (0.43 m). The offset grows with range: not a pure hand-eye translation (constant magnitude) but
 mostly rotation/scale in the vision chain, see the camera-frame decomposition in the evaluation notes.
+
+# Third placement (fourth boot, 23:04-23:08), reachable
+
+Sessions: arm `data/arm_20261201_230401`, camera `data/cam_20261201_230*`. Tag 0.56 m from the camera.
+Static 60 s in hold 23:04:41-23:05:41 (1288 frames): with-range estimate **[-0.1089, -0.6959, 0.1348]**.
+Probe 23:06:49-23:06:57 (7 s still, gentle): **[-0.0707, -0.6841, 0.1357]**.
+Offset estimate - probe (-38, -12, -1) mm = 40 mm.
+
+## Offset vs range, all three placements (estimate - probe, in the camera frame)
+
+| placement | range | total | transverse | along-axis |
+|---|---|---|---|---|
+| 1 | 0.46 m | 27 mm | 25 mm (3.1 deg) | +11 mm (+2.5 %) |
+| 3 | 0.55 m | 40 mm | 37 mm (3.9 deg) | +15 mm (+2.7 %) |
+| 2 | 0.68 m | 56 mm | 53 mm (4.5 deg) | +16 mm (+2.3 %) |
+
+The offset grows with range, roughly linearly: consistent with an angular (hand-eye rotation / camera
+tilt) error of a few degrees plus a ~2.4 % range scale, not with a fixed hand-eye translation. Placement
+2 was probed at the arm's reach limit and is the least certain probe.
