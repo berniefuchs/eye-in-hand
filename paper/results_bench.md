@@ -99,3 +99,13 @@ estimator converges, the LS observer in 18 s to 3 mm; the scripted lateral sweep
 duration and similar travel gets to 3 cm, static stays on the initial line of sight. The gradient
 observer with the default gains is too slow for bearing-only use on 60 s of real data (gain tuning
 needed, see eval_session defaults).
+
+## Visual validation of the estimate (22:21 and 22:23)
+
+The arm was driven by IK (`scripts/make_reach_trajectory.py`, `reach_point_flat`) with the closed
+fingertips to the with-range estimate [-0.1122, -0.5631, 0.1362] minus 15 mm along +y, gripper
+horizontal, gravity sag pre-compensated. By the encoders the tips stood at [-0.1129, -0.5529, 0.1393].
+Bernhard's observation: the tips touched the tag surface exactly, and sat "a few cm to the right and
+above" the tag centre. So the probed plane is right (the estimate is ~12 mm behind the surface) and
+the lateral offset of the vision chain (~16 mm sideways, ~16 mm up) was confirmed by eye.
+A second approach along the same trajectory reproduced the touch (encoder difference < 1 mm).
