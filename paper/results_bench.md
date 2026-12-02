@@ -66,3 +66,36 @@ Pixel centre jitter sd 0.18 px (x), 0.16 px (y); mean reprojection error 1.0 px.
 - The supervisor's trajectory preview shares the FK object with the tick loop: a few hold ticks during a
   preview log a wrong cam_pos (up to 26 mm). Harmless for the runs; fix by giving the preview its own FK.
 - The 4x4 ArUco dictionary produced spurious ids 17 and 37 from clutter; everything filters by tag id.
+
+
+# Bench run 2 (same evening, after a reboot): 60 s per condition
+
+Sessions: arm `data/arm_20261201_215757`, camera `data/cam_20261201_215634` (tag size 0.157 in the
+stream, calibration at 0.157 loaded by the supervisor, so no offline corrections). Hand-placed pose,
+camera ~0.47 m from the tag. Runs: static (hold 21:58:52-21:59:52), lateral `sweep_j1_long`
+(base +-0.4 rad at 0.2 Hz, 12 cycles, tag across pixel x 561..1529), active (gaze controller, 0.12 m,
+0.2 Hz, qdot <= 0.6 rad/s, tag within 34 px of centre, 1495 commands, 1486 with the tag seen).
+Probe for this placement: pending (the cardboard may have moved during the pushed second probe).
+
+With range, error vs probe 1 ([-0.0971, -0.5505, 0.1238]):
+
+| condition | observer | LS observer | EKF |
+|---|---|---|---|
+| static 60 s  | 23.3 mm | 23.2 mm | 23.3 mm |
+| lateral 60 s | 27.5 | 24.4 | 24.6 |
+| active 60 s  | 20.9 | 22.8 | 21.6 |
+
+Bearing only, error vs the vision chain's own tag position ([-0.1122, -0.5631, 0.1362], the with-range
+static estimate), i.e. convergence of the bearing-only estimate, free of the calibration offset:
+
+| condition | observer | LS observer | EKF |
+|---|---|---|---|
+| static 60 s  | 115 mm, never | 117 mm, never | 140 mm, never |
+| lateral 60 s | 86 mm, never | 32 mm, never | 26 mm, never |
+| active 60 s  | 98 mm, never | **2.6 mm, converged (<1 cm) at 18.2 s** | 25 mm, never |
+
+Headline: with bearings only, the active (gaze-constrained lateral) run is the only one where an
+estimator converges, the LS observer in 18 s to 3 mm; the scripted lateral sweep of the same
+duration and similar travel gets to 3 cm, static stays on the initial line of sight. The gradient
+observer with the default gains is too slow for bearing-only use on 60 s of real data (gain tuning
+needed, see eval_session defaults).
