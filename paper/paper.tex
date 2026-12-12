@@ -78,14 +78,16 @@ One supervisor process owns the arm: it reads the joint angles at $50\,\mathrm{H
 
 \subsection{Measurement model}
 \label{sec:model}
-At time $k$ the camera is at $\vc_k$ with rotation $\bm R_k$ (camera to base) and sees the marker centre at pixel $(u,v)$. With the intrinsics $f_x,f_y,c_x,c_y$ the unit bearing in the camera frame and in the base frame are
+Two coordinate frames are used. The \emph{base frame} is fixed to the arm's mounting plate and does not move; the target position $\vp$, the camera position and the forward kinematics are all expressed in it, with $z$ pointing up. The \emph{camera frame} moves with the wrist: its origin is the optical centre of the left lens, $x$ points right in the image, $y$ down, and $z$ forward along the optical axis, so a visible target always has positive $z$.
+
+At time $k$ the camera is at position $\vc_k$ (base frame) with rotation matrix $\bm R_k$, which takes camera-frame vectors to base-frame vectors, both known from the joint encoders and the calibrated kinematics. The marker centre is seen at pixel $(u,v)$, where $u$ is the column and $v$ the row. The camera intrinsics are the focal lengths $f_x,f_y$ and the principal point $(c_x,c_y)$, all in pixels: the principal point is where the optical axis pierces the image, and $(u-c_x)/f_x$ converts a pixel offset into the tangent of the corresponding viewing angle. The unit bearing in the camera frame and in the base frame are then
 \begin{equation}
   \bm{d} = \frac{1}{\|\cdot\|}\begin{bmatrix}(u-c_x)/f_x \\ (v-c_y)/f_y \\ 1\end{bmatrix},
   \qquad \vb_k = \bm{R}_k\,\bm{d},
   \qquad \vp = \vc_k + \rho_k\,\vb_k
   \label{eq:bearing}
 \end{equation}
-for some unknown distance $\rho_k>0$. The bearing is precise: a corner jitter of $0.2\,\mathrm{px}$ at $f\approx954\,\mathrm{px}$ is an angle of $0.2\,\mathrm{mrad}$, i.e.\ $0.1\,\mathrm{mm}$ sideways at half a metre. The range $r_k$ from the apparent size is the weak measurement: its error grows with the square of the distance, $\sigma_r \approx \rho^2\sigma_{px}\sqrt2/(f\,s)$ for a marker of side $s$, and it carries every error of the marker size and the focal length as a scale factor. The estimators are therefore run in two settings, bearing plus range and bearing only, and the second is the one that depends on how the camera moves.
+where $\bm d$ is the viewing direction in the camera frame normalized to unit length, $\vb_k$ is the same direction rotated into the base frame, and the last identity states what one image knows: the target $\vp$ lies somewhere on the ray that starts at the camera and points along $\vb_k$, at some unknown distance $\rho_k>0$. The bearing is precise: a corner jitter of $0.2\,\mathrm{px}$ at $f\approx954\,\mathrm{px}$ is an angle of $0.2\,\mathrm{mrad}$, i.e.\ $0.1\,\mathrm{mm}$ sideways at half a metre. The range $r_k$ from the apparent size is the weak measurement: its error grows with the square of the distance, $\sigma_r \approx \rho^2\sigma_{px}\sqrt2/(f\,s)$ for a marker of side $s$, and it carries every error of the marker size and the focal length as a scale factor. The estimators are therefore run in two settings, bearing plus range and bearing only, and the second is the one that depends on how the camera moves.
 
 \subsection{Nonlinear observer}
 \label{sec:observer}
