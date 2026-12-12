@@ -38,7 +38,8 @@ WIDTH, HEIGHT = 1280, 720
 FPS = 30
 TICK_RATE = 50.0
 INSET_W, INSET_H = 320, 200
-TITLE_S = 1.0
+TITLE_S = 2.0
+SCRIPTED_SCALE = 0.8    # trim the scripted sweep so the tag never leaves the wrist image
 
 CONDITIONS: list[tuple[str, str, str]] = [
     # (key in experiments.yaml, display name, one-line description)
@@ -78,6 +79,9 @@ def segment_paths(arm: Any, exp: dict[str, Any], intr: Intrinsics, seg_s: float,
     p0 = tag_pos + e0 * (lambda d: d / np.linalg.norm(d))(rng.normal(size=3))
     gains = replace(GazeGains(**{k: (tuple(v) if isinstance(v, list) else v) for k, v in exp.get("gaze", {}).items()}),
                     amplitude_m=0.12)                      # the 12 cm sweep of the bench experiments
+    # gaze-only pre-roll: start every segment with the tag centred in the image
+    _, qs0, _, _, _, _ = arm.active_path(q0, 3.0, TICK_RATE, tag, intr, sigma_px, replace(gains, amplitude_m=0.0), seed=seed)
+    q0 = qs0[-1]
     n_seg = int(round(seg_s * TICK_RATE)) + 1
 
     out: dict[str, dict[str, Any]] = {}
@@ -92,6 +96,15 @@ def segment_paths(arm: Any, exp: dict[str, Any], intr: Intrinsics, seg_s: float,
             ts, qs, cps, cRs, _ = arm.path(q0, cdef, TICK_RATE)
         else:                                              # scripted: loop the periodic sweep to fill the segment
             cdef["hold_after_s"] = 0.0
+            if key == "lateral":                           # trimmed copy of the trajectory, video only
+                import yaml
+                traj = load_config(str(REPO_ROOT / cdef["trajectory"]))
+                for wp in traj["waypoints"]:
+                    wp["dq"] = [SCRIPTED_SCALE * v for v in wp["dq"]]
+                scaled = REPO_ROOT / "data" / "render_video" / "sweep_scaled.yaml"
+                scaled.parent.mkdir(parents=True, exist_ok=True)
+                scaled.write_text(yaml.safe_dump(traj))
+                cdef["trajectory"] = str(scaled)
             ts, qs, cps, cRs, _ = arm.path(q0, cdef, TICK_RATE)
             period = len(ts) - 1                           # the trajectory ends where it starts
             idx = [min(k % period, period) for k in range(n_seg)]
@@ -184,7 +197,8 @@ def main() -> int:
         for fi in range(n_frames):
             t = fi / FPS
             k = min(int(round(t * TICK_RATE)), len(seg["qs"]) - 1)
-            q = seg["qs"][k]
+            q = seg["qs"][k].copy()
+            q[6:] = 0.0                                     # fingers closed: qpos beyond the arm joints is gripper travel
             # third-person view with the true target marked
             data.qpos[:min(len(q), model.nq)] = q[:min(len(q), model.nq)]
             mujoco.mj_forward(model, data)
