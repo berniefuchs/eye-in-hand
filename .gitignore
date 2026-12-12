@@ -252,3 +252,6 @@ paper/*.synctex.gz
 paper/*.fls
 paper/*.fdb_latexmk
 paper/build.log
+# local working notes, not part of the submission
+QUESTIONS.md
+CLAUDE.md
