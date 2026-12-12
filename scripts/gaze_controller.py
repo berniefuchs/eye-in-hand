@@ -89,6 +89,8 @@ def main() -> int:
     p.add_argument("--tag-id", type=int, default=None)
     p.add_argument("--config", default=None)
     p.add_argument("--arm-config", default=str(REPO_ROOT / "configs" / "arm.yaml"))
+    p.add_argument("--socket", default=str(REPO_ROOT / "run" / "cam.sock"),
+                   help="detection socket to listen on (its .d is bound); use with scripts/detection_relay.py to share the stream")
     p.add_argument("--experiments", default=str(REPO_ROOT / "configs" / "experiments.yaml"))
     p.add_argument("--tag-pos", type=float, nargs=3, default=None, help="(sim-tag) tag position; default: experiments.yaml placement")
     args = p.parse_args()
@@ -127,8 +129,8 @@ def main() -> int:
         synth = SyntheticCamera(intr, sigma_px=float(exp["camera"]["sigma_px"]))
         print(f"[sim-tag] tag at {pos.round(3).tolist()}")
     else:
-        live = LiveDetections(REPO_ROOT / "run" / "cam.sock", args.tag_id)
-        print("[camera] listening for detections from camera_stream.py")
+        live = LiveDetections(Path(args.socket), args.tag_id)
+        print(f"[camera] listening for detections on {args.socket}.d")
 
     rep = call(cmd="set_mode", mode="active")
     print("active:", rep.get("msg"))

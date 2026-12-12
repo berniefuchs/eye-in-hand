@@ -44,6 +44,8 @@ def main() -> int:
     p.add_argument("--bearing-only", action="store_true")
     p.add_argument("--tag-id", type=int, default=None)
     p.add_argument("--arm-config", default=str(REPO_ROOT / "configs" / "arm.yaml"))
+    p.add_argument("--socket", default=str(REPO_ROOT / "run" / "cam.sock"),
+                   help="detection socket to listen on (its .d is bound); use with scripts/detection_relay.py to share the stream")
     p.add_argument("--experiments", default=str(REPO_ROOT / "configs" / "experiments.yaml"))
     args = p.parse_args()
 
@@ -76,7 +78,7 @@ def main() -> int:
         synth = SyntheticCamera(intr, sigma_px=sigma_px); truth = pos
     else:
         from gaze_controller import LiveDetections
-        live = LiveDetections(REPO_ROOT / "run" / "cam.sock", args.tag_id)
+        live = LiveDetections(Path(args.socket), args.tag_id)
     if truth is not None:
         log_tag_truth(rr, truth, size_m=tag_size, tag_id=int(exp["tag"]["id"]))
 
