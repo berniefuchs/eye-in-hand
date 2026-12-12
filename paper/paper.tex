@@ -11,6 +11,12 @@
 \usepackage{booktabs}
 \usepackage{enumitem}
 \usepackage{xcolor}
+\usepackage{listings}
+\definecolor{codebg}{gray}{0.94}
+\lstdefinestyle{eihcode}{basicstyle=\small\ttfamily, backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{codebg}, framerule=2pt, xleftmargin=6pt, xrightmargin=6pt,
+  aboveskip=6pt, belowskip=8pt, columns=fullflexible, keepspaces=true, language=Python,
+  keywordstyle=\ttfamily, stringstyle=\ttfamily, commentstyle=\color{black!60}\ttfamily, showstringspaces=false}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 
 \setlist{nosep}
@@ -294,8 +300,7 @@ All software was written for this project and is available at \url{https://githu
 \end{center}
 
 The observer update is the exact discretization of \eqref{eq:observer}: the two projector terms of the continuous law appear with the factors $1-e^{-k\Delta t}$,
-\begin{small}
-\begin{verbatim}
+\begin{lstlisting}[style=eihcode]
 b = m.bearing_base(self.intr)             # unit line of sight in the base frame
 rel = self.p_hat - m.cam_pos              # estimate relative to the camera
 P_rel = rel - b * (b @ rel)               # P_perp (x_hat - c)
@@ -303,25 +308,20 @@ self.p_hat -= (1.0 - np.exp(-self.g.k_t * dt)) * P_rel
 if m.range_m is not None and self.g.k_r > 0:
     along = b @ rel - m.range_m           # b^T (x_hat - c) - r
     self.p_hat -= (1.0 - np.exp(-self.g.k_r * dt)) * along * b
-\end{verbatim}
-\end{small}
+\end{lstlisting}
 The least-squares observer accumulates the information matrix $\bm M$ (called \texttt{Omega} in the code) with bounded-gain forgetting and solves against it, the two lines of \eqref{eq:ls}:
-\begin{small}
-\begin{verbatim}
+\begin{lstlisting}[style=eihcode]
 lam = self.g.lambda0 * max(0.0, 1.0 - np.linalg.norm(self.Omega, 2) / self.g.k0)
 self.Omega = self.Omega * np.exp(-lam * dt) + W * dt   # forgetting + new information
 self.p_hat = self.p_hat - np.linalg.solve(self.Omega, residual) * dt
-\end{verbatim}
-\end{small}
+\end{lstlisting}
 The gaze law \eqref{eq:gaze} and the task-priority resolution \eqref{eq:priority} are five lines, with the feedback, the feedforward and the two pseudo-inverse stages in the order of the text:
-\begin{small}
-\begin{verbatim}
+\begin{lstlisting}[style=eihcode]
 w_cam = g.k_gaze * np.array([-e[1], e[0], 0.0])               # centre the marker
 w_cam += np.array([v_cam[1] / range_m, -v_cam[0] / range_m, 0.0])  # cancel the drift
 qdot_1 = Jg_pinv @ w_g                                        # primary task: gaze
 N_1 = np.eye(N_ARM) - Jg_pinv @ J_g                           # its null-space projector
 qdot = qdot_1 + damped_pinv(Jv @ N_1, g.damping) @ (v_des - Jv @ qdot_1)
-\end{verbatim}
-\end{small}
+\end{lstlisting}
 
 \end{document}
