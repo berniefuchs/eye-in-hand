@@ -20,6 +20,7 @@
 \usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
 
 \setlist{nosep}
+\makeatletter\setlength{\@fptop}{0pt}\setlength{\@fpbot}{0pt plus 1fil}\makeatother  % a lone figure on a float page sits at the top, not mid-page
 
 % ---- shorthands used throughout the text
 \newcommand{\vp}{\bm{x}}            % target position (base frame); x as in Tan, Lohmiller and Slotine
@@ -247,7 +248,7 @@ Fig.~\ref{fig:excitation} shows the active run at three sweep amplitudes. Doubli
 \label{sec:offset}
 To separate estimation from calibration the static run and the probe were repeated at three distances. Fig.~\ref{fig:offset} shows the difference between the with-range estimate and the probed centre, resolved in the camera frame. The component along the optical axis is a constant fraction of the range, $2.3$ to $2.7\,\%$; the transverse component is an angle of $3.1$ to $4.5^\circ$ in a fixed camera direction, and both grow with range. A fixed hand-eye translation error would give a constant offset, so the residual is dominated by the hand-eye rotation, which was identified from only $20^\circ$ of wrist motion at a single distance, and by a scale error that stereo and corner range share through the focal length. The estimators themselves are repeatable to $2\,\mathrm{mm}$ across conditions and to $1\,\mathrm{mm}$ when the arm is driven back to the same estimate.
 
-\begin{figure}[t]
+\begin{figure}[!htb]
   \centering
   \includegraphics[width=0.55\linewidth]{fig_offset.pdf}
   \caption{Estimate minus probed tag centre at three placements, total and resolved along and across the optical axis. The growth with range identifies the residual as rotation and scale in the calibration chain, not as a translation.}
@@ -279,7 +280,7 @@ A non-linearizing line-of-sight observer with a least-squares gain localizes a f
 % =============================================================================
 \appendix
 \pagenumbering{gobble}   % appendix pages, like the title page and contents, do not count towards the page limit
-\section{From the equations to the code}
+\section{Implementation of the key equations}
 \label{sec:code}
 All software was written for this project and is available at \url{https://github.com/berniefuchs/eye-in-hand}: the estimators, the gaze controller, the arm supervisor with its safety layer, the camera stream, the simulation stack, the evaluation and calibration scripts, and the tests. The table connects the equations of Sec.~2 to their implementation.
 
