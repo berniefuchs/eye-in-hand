@@ -21,7 +21,9 @@
 \newcommand{\vc}{\bm{c}}            % camera position
 \newcommand{\vb}{\bm{b}}            % unit line of sight
 \newcommand{\ve}{\bm{e}}            % estimation error
-\newcommand{\Pb}{\bm{P}}            % projector I - b b^T
+\newcommand{\vd}{\bm{\delta}}       % p_hat - c, shorthand in the gradient
+\newcommand{\Pb}{\bm{P}_{\!\perp}}   % projector onto the plane orthogonal to b
+\newcommand{\Ppar}{\bm{P}_{\!\parallel}} % projector onto the line of sight, b b^T
 
 \title{\textbf{Active Eye-in-Hand Target Localization}\\[0.4em]
        \large Keeping a wrist camera on a target while moving it sideways,\\
@@ -91,20 +93,36 @@ where $\bm d$ is the viewing direction in the camera frame normalized to unit le
 
 \subsection{Nonlinear observer}
 \label{sec:observer}
-Let $\Pb_k=\bm I-\vb_k\vb_k^{\mathsf T}$ project onto the plane orthogonal to the bearing. The true position satisfies $\Pb_k(\vp-\vc_k)=\bm 0$ for every image and, if a range is measured, $\vb_k^{\mathsf T}(\vp-\vc_k)=r_k$. The observer moves the estimate $\vphat$ towards the measured ray and, along the ray, towards the measured range:
+Every bearing splits space into the direction it points and the plane it does not. The two projection matrices that express this are
 \begin{equation}
-  \dot{\vphat} = -k_t\,\Pb\,(\vphat-\vc) - k_r\,\vb\vb^{\mathsf T}(\vphat-\vc-r\vb),
-  \qquad \Pb = \bm{I}-\vb\vb^{\mathsf T}.
+  \Ppar = \vb\,\vb^{\mathsf T}
+  \qquad\text{and}\qquad
+  \Pb = \bm I-\vb\,\vb^{\mathsf T},
+  \qquad \Ppar+\Pb=\bm I :
+  \label{eq:projectors}
+\end{equation}
+$\Ppar$ keeps only the component of a vector along the line of sight, $\Pb$ only the component across it, and both are symmetric and idempotent ($\Pb^2=\Pb$). In these terms one image says two things about the true position. The target lies on the measured ray, so the part of $\vp-\vc_k$ across the ray vanishes, $\Pb_k(\vp-\vc_k)=\bm 0$; and if a range $r_k$ is measured, the part along the ray has that length, $\vb_k^{\mathsf T}(\vp-\vc_k)=r_k$.
+
+The observer is derived from these two statements as gradient descent on their squared violation. An estimate $\vphat$ misses the ray by $\Pb(\vphat-\vc)$ and misses the range point by $\vb^{\mathsf T}(\vphat-\vc)-r$, so define the instantaneous cost
+\begin{equation}
+  J(\vphat) = \tfrac{k_t}{2}\,\big\|\Pb(\vphat-\vc)\big\|^2
+            + \tfrac{k_r}{2}\,\big(\vb^{\mathsf T}(\vphat-\vc)-r\big)^2 ,
+  \label{eq:cost}
+\end{equation}
+the weighted squared distance of the estimate from the ray and from the measured point on it. Differentiating with respect to $\vphat$ (using $\Pb^{\mathsf T}\Pb=\Pb$ and $\vb\,(\vb^{\mathsf T}\vd-r)=\Ppar\vd-r\vb$ for $\vd=\vphat-\vc$) and descending along the negative gradient gives
+\begin{equation}
+  \dot{\vphat} = -\nabla_{\vphat} J
+   = -k_t\,\Pb\,(\vphat-\vc) - k_r\,\Ppar(\vphat-\vc-r\vb).
   \label{eq:observer}
 \end{equation}
-Nothing in \eqref{eq:observer} is a Jacobian evaluated at the estimate: the measurement enters only through $\vb$ and $\Pb$, which is what makes the observer non-linearizing and the following argument global. With the error $\ve=\vphat-\vp$ and noise-free measurements the two identities above give
+The first term pulls the estimate perpendicularly onto the current ray at rate $k_t$; the second slides it along the ray towards the measured range at rate $k_r$; with no range measurement, $k_r=0$ and the second term is simply absent. Nothing in \eqref{eq:observer} is a Jacobian evaluated at the estimate: the measurement enters only through $\vb$ and the two projectors, which is what makes the observer non-linearizing and the following argument global. With the error $\ve=\vphat-\vp$ and noise-free measurements the two identities above give
 \begin{equation}
-  \dot{\ve} = -\big(k_t\Pb + k_r\vb\vb^{\mathsf T}\big)\ve,\qquad
+  \dot{\ve} = -\big(k_t\Pb + k_r\Ppar\big)\ve,\qquad
   V=\tfrac12\|\ve\|^2,\qquad
   \dot V = -k_t\|\Pb\ve\|^2 - k_r(\vb^{\mathsf T}\ve)^2 \le 0 .
   \label{eq:lyap}
 \end{equation}
-With a range ($k_r>0$) the matrix $k_t\Pb+k_r\vb\vb^{\mathsf T}$ has eigenvalues $\{k_t,k_t,k_r\}$ whatever the bearing, so $\dot V\le-2\min(k_t,k_r)V$ and the error converges exponentially from any initial estimate, whether the camera moves or not. Bearing only ($k_r=0$), $\dot V=-k_t\|\Pb(t)\ve\|^2$: the component of the error along the current line of sight is invisible, and $V$ stops decreasing as soon as $\ve$ is aligned with $\vb$. Convergence then requires the bearings to rotate so that the averaged projector is positive definite,
+With a range ($k_r>0$) the matrix $k_t\Pb+k_r\Ppar$ has eigenvalues $\{k_t,k_t,k_r\}$ whatever the bearing, so $\dot V\le-2\min(k_t,k_r)V$ and the error converges exponentially from any initial estimate, whether the camera moves or not. Bearing only ($k_r=0$), $\dot V=-k_t\|\Pb(t)\ve\|^2$: the component of the error along the current line of sight is invisible, and $V$ stops decreasing as soon as $\ve$ is aligned with $\vb$. Convergence then requires the bearings to rotate so that the averaged projector is positive definite,
 \begin{equation}
   \frac1T\int_t^{t+T}\Pb(\tau)\,d\tau \;\succeq\; \alpha\,\bm I ,
   \label{eq:pe}
@@ -113,11 +131,11 @@ the persistency-of-excitation condition. It holds exactly when the camera moves 
 
 Equation \eqref{eq:observer} is the gradient estimator of adaptive control: every update moves the estimate onto the current ray at a fixed rate, and the error along the ray only shrinks as fast as the ray rotates. The least-squares form keeps the same residuals but weights them by the inverse of the information gathered so far (the least-squares estimator with bounded-gain forgetting of Slotine and Li, \emph{Applied Nonlinear Control}, Sec.~8.7),
 \begin{equation}
-  \dot{\bm\Omega} = -\lambda\,\bm\Omega + \Pb + w_r\,\vb\vb^{\mathsf T},\qquad
-  \dot{\vphat} = -\bm\Omega^{-1}\big[\Pb(\vphat-\vc) + w_r\,\vb\vb^{\mathsf T}(\vphat-\vc-r\vb)\big],
+  \dot{\bm\Omega} = -\lambda\,\bm\Omega + \Pb + w_r\,\Ppar,\qquad
+  \dot{\vphat} = -\bm\Omega^{-1}\big[\Pb(\vphat-\vc) + w_r\,\Ppar(\vphat-\vc-r\vb)\big],
   \label{eq:ls}
 \end{equation}
-with bounded-gain forgetting $\lambda=\lambda_0(1-\|\bm\Omega\|/k_0)$. With $V=\ve^{\mathsf T}\bm\Omega\ve$ the error dynamics give $\dot V=-\lambda V-\ve^{\mathsf T}(\Pb+w_r\vb\vb^{\mathsf T})\ve\le0$, so the error stays bounded for any initial estimate and converges exponentially under the same condition \eqref{eq:pe}. The difference is the gain: in a direction where little information has accumulated, $\bm\Omega$ is small and the first parallax that appears is used at once instead of leaking in at the rate $k_t$. The forgetting keeps $\bm\Omega$ from growing without bound, so the estimator would still follow a target that moves, and from collapsing. The gains used throughout are $k_t=2\,\mathrm{s^{-1}}$, $k_r=1\,\mathrm{s^{-1}}$, $\bm\Omega(0)=0.05\,\bm I$, $w_r=0.3$, $\lambda_0=0.1\,\mathrm{s^{-1}}$ and $k_0=400$.
+with bounded-gain forgetting $\lambda=\lambda_0(1-\|\bm\Omega\|/k_0)$. With $V=\ve^{\mathsf T}\bm\Omega\ve$ the error dynamics give $\dot V=-\lambda V-\ve^{\mathsf T}(\Pb+w_r\Ppar)\ve\le0$, so the error stays bounded for any initial estimate and converges exponentially under the same condition \eqref{eq:pe}. The difference is the gain: in a direction where little information has accumulated, $\bm\Omega$ is small and the first parallax that appears is used at once instead of leaking in at the rate $k_t$. The forgetting keeps $\bm\Omega$ from growing without bound, so the estimator would still follow a target that moves, and from collapsing. The gains used throughout are $k_t=2\,\mathrm{s^{-1}}$, $k_r=1\,\mathrm{s^{-1}}$, $\bm\Omega(0)=0.05\,\bm I$, $w_r=0.3$, $\lambda_0=0.1\,\mathrm{s^{-1}}$ and $k_0=400$.
 
 The baseline is an extended Kalman filter on the state $\vp$ with a static process model and small process noise, the measurement $h(\vp)=[\,f_x X/Z+c_x,\; f_y Y/Z+c_y,\; \|\vp-\vc\|\,]$ with $[X,Y,Z]^{\mathsf T}=\bm R^{\mathsf T}(\vp-\vc)$, and its Jacobian evaluated at the current estimate; this is exactly the linearization the observer avoids. Its noise parameters are set to the pixel noise and the range model of Sec.~\ref{sec:model}, and its consistency is checked with the normalized estimation error squared (NEES).
 
