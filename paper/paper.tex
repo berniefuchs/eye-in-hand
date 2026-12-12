@@ -121,7 +121,7 @@ the weighted squared distance of the estimate from the ray and from the measured
    = -k_t\,\Pb\,(\vphat-\vc) - k_r\,\Ppar(\vphat-\vc-r\vb).
   \label{eq:observer}
 \end{equation}
-The first term pulls the estimate perpendicularly onto the current ray at rate $k_t$; the second slides it along the ray towards the measured range at rate $k_r$; with no range measurement, $k_r=0$ and the second term is simply absent. Nothing in \eqref{eq:observer} is a Jacobian evaluated at the estimate: the measurement enters only through $\vb$ and the two projectors, which is what makes the observer non-linearizing and the following argument global. Rewriting the nonlinear bearing measurement as exact linear constraints on the position --- the virtual measurements $\Pb(\vp-\vc)=\bm 0$ and $\vb^{\mathsf T}(\vp-\vc)=r$ --- is the construction that underlies linearization-free SLAM [Tan, Lohmiller and Slotine, \emph{Simultaneous Localization and Mapping Without Linearization}, arXiv:1512.08829, 2016]; the present observer is its single-landmark case with the landmark fixed and the camera pose known from the kinematics. In that paper's notation $\vb=\bm h^{*\mathsf T}$ and $\Pb=\bm h^{\mathsf T}\bm h$, so the two identities above are exactly its virtual measurements $\bm h\vp=\bm 0$ and $\bm h^{*}\vp=r$ written in the camera-centred frame. With the error $\ve=\vphat-\vp$ and noise-free measurements the two identities above give
+The first term pulls the estimate perpendicularly onto the current ray at rate $k_t$; the second slides it along the ray towards the measured range at rate $k_r$; with no range measurement, $k_r=0$ and the second term is simply absent. Nothing in \eqref{eq:observer} is a Jacobian evaluated at the estimate: the measurement enters only through $\vb$ and the two projectors, which is what makes the observer non-linearizing and the following argument global. Rewriting the nonlinear bearing measurement as exact linear constraints on the position, the virtual measurements $\Pb(\vp-\vc)=\bm 0$ and $\vb^{\mathsf T}(\vp-\vc)=r$, is the construction that underlies linearization-free SLAM [Tan, Lohmiller and Slotine, \emph{Simultaneous Localization and Mapping Without Linearization}, arXiv:1512.08829, 2016]; the present observer is its single-landmark case with the landmark fixed and the camera pose known from the kinematics. In that paper's notation $\vb=\bm h^{*\mathsf T}$ and $\Pb=\bm h^{\mathsf T}\bm h$, so the two identities above are exactly its virtual measurements $\bm h\vp=\bm 0$ and $\bm h^{*}\vp=r$ written in the camera-centred frame. With the error $\ve=\vphat-\vp$ and noise-free measurements the two identities above give
 \begin{equation}
   \dot{\ve} = -\big(k_t\Pb + k_r\Ppar\big)\ve,\qquad
   V=\tfrac12\|\ve\|^2,\qquad
@@ -282,25 +282,26 @@ A non-linearizing line-of-sight observer with a least-squares gain localizes a f
 \pagenumbering{gobble}   % appendix pages, like the title page and contents, do not count towards the page limit
 \section{Implementation of the key equations}
 \label{sec:code}
-All software was written for this project and is available at \url{https://github.com/berniefuchs/eye-in-hand}: the estimators, the gaze controller, the arm supervisor with its safety layer, the camera stream, the simulation stack, the evaluation and calibration scripts, and the tests. This appendix maps the course-relevant pieces --- the two estimation laws with their Lyapunov arguments, the excitation condition, and the two control laws --- to their implementation.
+All software was written for this project and is available at \url{https://github.com/berniefuchs/eye-in-hand}: the estimators, the gaze controller, the arm supervisor with its safety layer, the camera stream, the simulation stack, the evaluation and calibration scripts, and the tests. This appendix maps the course-relevant pieces to their implementation: the two estimation laws with their Lyapunov arguments, the excitation condition, and the two control laws. The estimator module lives in \texttt{eih/}, the tests in \texttt{tests/}.
 
 \begin{center}
-\begin{tabular}{llll}
+\small\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lll}
   \toprule
-  & equations & file & function \\
+  & equations & implementation \\
   \midrule
-  gradient observer         & \eqref{eq:cost}, \eqref{eq:observer} & \texttt{eih/estimators.py} & \texttt{NonlinearObserver.update} \\
-  \quad its Lyapunov descent & \eqref{eq:lyap}                     & \texttt{tests/test\_estimators.py} & monotone-decay tests \\
-  least-squares observer    & \eqref{eq:ls}                        & \texttt{eih/estimators.py} & \texttt{LeastSquaresObserver.update} \\
-  persistency of excitation & \eqref{eq:pe}                        & \texttt{eih/gaze.py} & the sweep in \texttt{GazeController.step} \\
-  gaze control law          & \eqref{eq:gaze}                      & \texttt{eih/gaze.py} & \texttt{GazeController.step} \\
-  task-priority resolution  & \eqref{eq:priority}                  & \texttt{eih/gaze.py} & \texttt{GazeController.step} \\
+  gradient observer         & \eqref{eq:cost}, \eqref{eq:observer} & \texttt{estimators.py}, \texttt{NonlinearObserver.update} \\
+  \quad its Lyapunov descent & \eqref{eq:lyap}                     & \texttt{test\_estimators.py}, monotone-decay tests \\
+  least-squares observer    & \eqref{eq:ls}                        & \texttt{estimators.py}, \texttt{LeastSquaresObserver.update} \\
+  persistency of excitation & \eqref{eq:pe}                        & \texttt{gaze.py}, the sweep in \texttt{GazeController.step} \\
+  gaze control law          & \eqref{eq:gaze}                      & \texttt{gaze.py}, \texttt{GazeController.step} \\
+  task-priority resolution  & \eqref{eq:priority}                  & \texttt{gaze.py}, \texttt{GazeController.step} \\
   \bottomrule
 \end{tabular}
 \end{center}
 
 \paragraph{The gradient observer and its Lyapunov function.}
-Between frames the bearing is constant, so \eqref{eq:observer} is integrated exactly rather than by an Euler step: each projector component of the error is multiplied by $e^{-k\Delta t}\in(0,1)$, which is the discrete form of $\dot V\le 0$ in \eqref{eq:lyap} --- the error can only shrink, for any frame interval and any gain, which an Euler step would not guarantee.
+Between frames the bearing is constant, so \eqref{eq:observer} is integrated exactly rather than by an Euler step: each projector component of the error is multiplied by $e^{-k\Delta t}\in(0,1)$, which is the discrete form of $\dot V\le 0$ in \eqref{eq:lyap}: the error can only shrink, for any frame interval and any gain, which an Euler step would not guarantee.
 \begin{lstlisting}[style=eihcode]
 b = m.bearing_base(self.intr)             # unit line of sight in the base frame
 rel = self.p_hat - m.cam_pos              # estimate relative to the camera
