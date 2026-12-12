@@ -282,41 +282,46 @@ A non-linearizing line-of-sight observer with a least-squares gain localizes a f
 \pagenumbering{gobble}   % appendix pages, like the title page and contents, do not count towards the page limit
 \section{Implementation of the key equations}
 \label{sec:code}
-All software was written for this project and is available at \url{https://github.com/berniefuchs/eye-in-hand}: the estimators, the gaze controller, the arm supervisor with its safety layer, the camera stream, the simulation stack, the evaluation and calibration scripts, and the tests. The table connects the equations of Sec.~2 to their implementation.
+All software was written for this project and is available at \url{https://github.com/berniefuchs/eye-in-hand}: the estimators, the gaze controller, the arm supervisor with its safety layer, the camera stream, the simulation stack, the evaluation and calibration scripts, and the tests. This appendix maps the course-relevant pieces --- the two estimation laws with their Lyapunov arguments, the excitation condition, and the two control laws --- to their implementation.
 
 \begin{center}
-\begin{tabular}{lll}
+\begin{tabular}{llll}
   \toprule
-  equation & file & function \\
+  & equations & file & function \\
   \midrule
-  \eqref{eq:bearing} bearing from pixel & \texttt{eih/estimators.py} & \texttt{Measurement.bearing\_cam/\_base} \\
-  \eqref{eq:bearing} image of the centre & \texttt{eih/tags.py} & \texttt{quad\_centre} \\
-  \eqref{eq:cost}, \eqref{eq:observer} gradient observer & \texttt{eih/estimators.py} & \texttt{NonlinearObserver.update} \\
-  \eqref{eq:lyap} error decrease & \texttt{tests/test\_estimators.py} & monotone-decay tests \\
-  \eqref{eq:ls} least-squares observer & \texttt{eih/estimators.py} & \texttt{LeastSquaresObserver.update} \\
-  \eqref{eq:gaze} gaze law & \texttt{eih/gaze.py} & \texttt{GazeController.step} \\
-  \eqref{eq:priority} task priority & \texttt{eih/gaze.py} & \texttt{GazeController.step} \\
+  gradient observer         & \eqref{eq:cost}, \eqref{eq:observer} & \texttt{eih/estimators.py} & \texttt{NonlinearObserver.update} \\
+  \quad its Lyapunov descent & \eqref{eq:lyap}                     & \texttt{tests/test\_estimators.py} & monotone-decay tests \\
+  least-squares observer    & \eqref{eq:ls}                        & \texttt{eih/estimators.py} & \texttt{LeastSquaresObserver.update} \\
+  persistency of excitation & \eqref{eq:pe}                        & \texttt{eih/gaze.py} & the sweep in \texttt{GazeController.step} \\
+  gaze control law          & \eqref{eq:gaze}                      & \texttt{eih/gaze.py} & \texttt{GazeController.step} \\
+  task-priority resolution  & \eqref{eq:priority}                  & \texttt{eih/gaze.py} & \texttt{GazeController.step} \\
   \bottomrule
 \end{tabular}
 \end{center}
 
-The observer update is the exact discretization of \eqref{eq:observer}: the two projector terms of the continuous law appear with the factors $1-e^{-k\Delta t}$,
+\paragraph{The gradient observer and its Lyapunov function.}
+Between frames the bearing is constant, so \eqref{eq:observer} is integrated exactly rather than by an Euler step: each projector component of the error is multiplied by $e^{-k\Delta t}\in(0,1)$, which is the discrete form of $\dot V\le 0$ in \eqref{eq:lyap} --- the error can only shrink, for any frame interval and any gain, which an Euler step would not guarantee.
 \begin{lstlisting}[style=eihcode]
 b = m.bearing_base(self.intr)             # unit line of sight in the base frame
 rel = self.p_hat - m.cam_pos              # estimate relative to the camera
-P_rel = rel - b * (b @ rel)               # P_perp (x_hat - c)
+P_rel = rel - b * (b @ rel)               # P_perp (x_hat - c): offset from the ray
 self.p_hat -= (1.0 - np.exp(-self.g.k_t * dt)) * P_rel
 if m.range_m is not None and self.g.k_r > 0:
-    along = b @ rel - m.range_m           # b^T (x_hat - c) - r
+    along = b @ rel - m.range_m           # b^T (x_hat - c) - r: range error
     self.p_hat -= (1.0 - np.exp(-self.g.k_r * dt)) * along * b
 \end{lstlisting}
-The least-squares observer accumulates the information matrix $\bm M$ (called \texttt{Omega} in the code) with bounded-gain forgetting and solves against it, the two lines of \eqref{eq:ls}:
+The tests drive this update with synthetic bearings and assert the monotone decrease of $\|\ve\|$, i.e.\ the Lyapunov property itself.
+
+\paragraph{The least-squares law with bounded-gain forgetting.}
+The information matrix $\bm M$ (\texttt{Omega} in the code) accumulates each measurement's projectors and forgets at the rate $\lambda=\lambda_0(1-\|\bm M\|/k_0)$ of \eqref{eq:ls}: the forgetting stops as $\|\bm M\|$ approaches $k_0$, so $\bm M$ stays bounded above (the estimator remains alert to a moving target) and bounded away from zero (the gain $\bm M^{-1}$ never blows up). The Lyapunov function here is $V=\ve^{\mathsf T}\bm M\,\ve$.
 \begin{lstlisting}[style=eihcode]
 lam = self.g.lambda0 * max(0.0, 1.0 - np.linalg.norm(self.Omega, 2) / self.g.k0)
 self.Omega = self.Omega * np.exp(-lam * dt) + W * dt   # forgetting + new information
 self.p_hat = self.p_hat - np.linalg.solve(self.Omega, residual) * dt
 \end{lstlisting}
-The gaze law \eqref{eq:gaze} and the task-priority resolution \eqref{eq:priority} are five lines, with the feedback, the feedforward and the two pseudo-inverse stages in the order of the text:
+
+\paragraph{The two control laws.}
+The gaze law \eqref{eq:gaze} is the proportional feedback with the range feedforward; the sinusoidal sweep is the excitation that makes the averaged projector in \eqref{eq:pe} positive definite; and the task-priority resolution \eqref{eq:priority} keeps the sweep in the null space of the gaze task:
 \begin{lstlisting}[style=eihcode]
 w_cam = g.k_gaze * np.array([-e[1], e[0], 0.0])               # centre the marker
 w_cam += np.array([v_cam[1] / range_m, -v_cam[0] / range_m, 0.0])  # cancel the drift
