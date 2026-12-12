@@ -68,7 +68,7 @@
 
 A fixed target, the centre of a planar fiducial marker, sits at an unknown position $\vp\in\mathbb{R}^3$ in the base frame of a robot arm. The only sensor is a camera on the wrist whose pose is known at every instant from the joint encoders and the arm's forward kinematics. One image gives the direction to the target with high precision, but its depth only indirectly, through the apparent size of the marker, and that range measurement is the weak one. All estimation uses the left image of the stereo camera alone, so the problem is monocular; the second lens only provides a stereo depth that is logged as an independent check of the range and never enters an estimator. Depth from direction alone needs parallax, so the camera has to move across the line of sight; a camera that stands still or moves towards the target learns nothing about the depth.
 
-The project asks two questions. First, how should the position be estimated from a stream of bearings and known camera poses without linearizing the measurement around the estimate, and what can be guaranteed about convergence. Second, how much does the motion of the camera matter: a static camera, a scripted sweep that moves the camera regardless of what it sees, and an active sweep that keeps the target centred in the image while using the arm's remaining freedom to move sideways. The estimator is a non-linearizing observer in the style of the course; an EKF is run alongside as the standard baseline. Both are evaluated in simulation against exact truth and on the real arm against probed ground truth.
+The project asks two questions. First, how should the position be estimated from a stream of bearings and known camera poses without linearizing the measurement around the estimate, and what can be guaranteed about convergence. Second, how much does the motion of the camera matter: a static camera, a scripted sweep that moves the camera regardless of what it sees, and an active sweep that keeps the target centred in the image while using the arm's remaining freedom to move sideways. The estimator is a non-linearizing observer in the style of the course; an EKF is run alongside as the standard baseline. Both are evaluated in simulation against exact truth and on the real arm against probed ground truth. All software written for the project, from the estimators to the arm supervisor, is in one repository (Appendix~\ref{sec:code}).
 
 % =============================================================================
 \section{Methods}
@@ -268,5 +268,59 @@ The simulation has no tracking dynamics: the simulated arm follows the commanded
 
 \paragraph{Conclusion.}
 A non-linearizing line-of-sight observer with a least-squares gain localizes a fixed marker from a moving wrist camera with a global convergence guarantee, exponentially with a range measurement and under persistency of excitation without one. The excitation is a property of the camera motion, and the project measured it: on the real arm the error decays in proportion to the sweep amplitude over the range, motion along the line of sight gives nothing, and a gaze-constrained active sweep is the only motion that let a bearing-only estimate reach the accuracy of the range-aided one. What limits the absolute accuracy is calibration, and the active motion is also the one least sensitive to it.
+
+% =============================================================================
+\appendix
+\pagenumbering{gobble}   % appendix pages, like the title page and contents, do not count towards the page limit
+\section{From the equations to the code}
+\label{sec:code}
+All software was written for this project and is available at \url{https://github.com/berniefuchs/eye-in-hand}: the estimators, the gaze controller, the arm supervisor with its safety layer, the camera stream, the simulation stack, the evaluation and calibration scripts, and the tests. The table connects the equations of Sec.~2 to their implementation.
+
+\begin{center}
+\begin{tabular}{lll}
+  \toprule
+  equation & file & function \\
+  \midrule
+  \eqref{eq:bearing} bearing from pixel & \texttt{eih/estimators.py} & \texttt{Measurement.bearing\_cam/\_base} \\
+  \eqref{eq:bearing} image of the centre & \texttt{eih/tags.py} & \texttt{quad\_centre} \\
+  \eqref{eq:cost}, \eqref{eq:observer} gradient observer & \texttt{eih/estimators.py} & \texttt{NonlinearObserver.update} \\
+  \eqref{eq:lyap} error decrease & \texttt{tests/test\_estimators.py} & monotone-decay tests \\
+  \eqref{eq:ls} least-squares observer & \texttt{eih/estimators.py} & \texttt{LeastSquaresObserver.update} \\
+  \eqref{eq:gaze} gaze law & \texttt{eih/gaze.py} & \texttt{GazeController.step} \\
+  \eqref{eq:priority} task priority & \texttt{eih/gaze.py} & \texttt{GazeController.step} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+The observer update is the exact discretization of \eqref{eq:observer}: the two projector terms of the continuous law appear with the factors $1-e^{-k\Delta t}$,
+\begin{small}
+\begin{verbatim}
+b = m.bearing_base(self.intr)             # unit line of sight in the base frame
+rel = self.p_hat - m.cam_pos              # estimate relative to the camera
+P_rel = rel - b * (b @ rel)               # P_perp (x_hat - c)
+self.p_hat -= (1.0 - np.exp(-self.g.k_t * dt)) * P_rel
+if m.range_m is not None and self.g.k_r > 0:
+    along = b @ rel - m.range_m           # b^T (x_hat - c) - r
+    self.p_hat -= (1.0 - np.exp(-self.g.k_r * dt)) * along * b
+\end{verbatim}
+\end{small}
+The least-squares observer accumulates the information matrix $\bm M$ (called \texttt{Omega} in the code) with bounded-gain forgetting and solves against it, the two lines of \eqref{eq:ls}:
+\begin{small}
+\begin{verbatim}
+lam = self.g.lambda0 * max(0.0, 1.0 - np.linalg.norm(self.Omega, 2) / self.g.k0)
+self.Omega = self.Omega * np.exp(-lam * dt) + W * dt   # forgetting + new information
+self.p_hat = self.p_hat - np.linalg.solve(self.Omega, residual) * dt
+\end{verbatim}
+\end{small}
+The gaze law \eqref{eq:gaze} and the task-priority resolution \eqref{eq:priority} are five lines, with the feedback, the feedforward and the two pseudo-inverse stages in the order of the text:
+\begin{small}
+\begin{verbatim}
+w_cam = g.k_gaze * np.array([-e[1], e[0], 0.0])               # centre the marker
+w_cam += np.array([v_cam[1] / range_m, -v_cam[0] / range_m, 0.0])  # cancel the drift
+qdot_1 = Jg_pinv @ w_g                                        # primary task: gaze
+N_1 = np.eye(N_ARM) - Jg_pinv @ J_g                           # its null-space projector
+qdot = qdot_1 + damped_pinv(Jv @ N_1, g.damping) @ (v_des - Jv @ qdot_1)
+\end{verbatim}
+\end{small}
 
 \end{document}
