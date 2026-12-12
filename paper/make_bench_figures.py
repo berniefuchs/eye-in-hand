@@ -52,7 +52,7 @@ for name, lab, col, ls in series:
 ax.axhline(10, color=C["muted"], lw=0.8, ls=":")
 ax.text(1.0, 12.5, "1 cm", color=C["muted"], fontsize=7)
 ax.set_xlabel("time (s)"); ax.set_ylabel("position error (mm)"); ax.set_xlim(0, 60); ax.set_ylim(0, 150)
-ax.set_title("Bearing-only, least-squares observer", fontsize=9, loc="left"); ax.legend(loc="upper right", fontsize=7, ncol=2)
+ax.set_title("Bearing-only, least-squares observer", fontsize=9, loc="left")
 save(fig, "fig_bench_conditions")
 
 # ---------------------------------------------------------------- 2. excitation sweep
@@ -61,11 +61,9 @@ for name, lab, col in (("sweep_a03", "3 cm", C["violet"]), ("sweep_a06", "6 cm",
     t, y, e = curve(name)
     ax.plot(t, y, color=col, lw=1.6, label=lab)
     label_end(ax, t, y, f"{lab} amplitude", col)
-    if e["t_converge_s"] is not None:
-        ax.plot([e["t_converge_s"]], [10], marker="o", ms=5, color=col, mec="white", mew=1)
 ax.axhline(10, color=C["muted"], lw=0.8, ls=":")
 ax.set_xlabel("time (s)"); ax.set_ylabel("position error (mm)"); ax.set_xlim(0, 60); ax.set_ylim(0, 150)
-ax.set_title("Active sweep amplitude, bearing-only, LS observer", fontsize=9, loc="left"); ax.legend(loc="upper right", fontsize=7, ncol=3)
+ax.set_title("Active sweep amplitude, bearing-only, LS observer", fontsize=9, loc="left")
 save(fig, "fig_excitation")
 
 # ---------------------------------------------------------------- 3. three estimators on the 12 cm active run
@@ -76,7 +74,7 @@ for est, lab, col, ls in (("observer", "gradient observer", C["orange"], "-"), (
     label_end(ax, t, y, lab, col, {"gradient observer": 0, "EKF": 6, "LS observer": -6}[lab])
 ax.axhline(10, color=C["muted"], lw=0.8, ls=":")
 ax.set_xlabel("time (s)"); ax.set_ylabel("position error (mm)"); ax.set_xlim(0, 60); ax.set_ylim(0, 150)
-ax.set_title("Active, 12 cm, bearing-only: three estimators", fontsize=9, loc="left"); ax.legend(loc="upper right", fontsize=7, ncol=3)
+ax.set_title("Active, 12 cm, bearing-only: three estimators", fontsize=9, loc="left")
 save(fig, "fig_estimators")
 
 # ---------------------------------------------------------------- 4. camera motion and gaze: camera x(t) and tag pixel offset
@@ -90,8 +88,15 @@ cols = {"static": C["violet"], "scripted lateral": C["orange"], "active, 12 cm":
 fig, (a1, a2) = plt.subplots(2, 1, figsize=(4.6, 3.6), sharex=True)
 for lab, (h0, h1) in wins.items():
     rows = [r for r in window_rows(st, h0, h1) if r.get("cam_pos")]
-    t0 = rows[0]["host_ts_ns"]; t = np.array([(r["host_ts_ns"] - t0) / 1e9 for r in rows]); x = np.array([r["cam_pos"][0] for r in rows]) * 100
-    a1.plot(t, x - x[0], color=cols[lab], lw=1.4, label=lab)
+    t0 = rows[0]["host_ts_ns"]; t = np.array([(r["host_ts_ns"] - t0) / 1e9 for r in rows])
+    p = np.array([r["cam_pos"] for r in rows])
+    d = p - p.mean(axis=0)
+    u = np.linalg.svd(d, full_matrices=False)[2][0]     # principal (sweep) direction of this run
+    if u[np.argmax(np.abs(u))] < 0:
+        u = -u
+    s = (p - p[0]) @ u * 100                            # displacement along it, cm, from the start
+    a1.plot(t, s, color=cols[lab], lw=1.4)
+    print(f"fig_paths {lab}: along-sweep displacement {s.min():+.1f} .. {s.max():+.1f} cm")
     frames = window_rows(cam, h0, h1)
     tt, off = [], []
     for r in frames:
@@ -99,7 +104,9 @@ for lab, (h0, h1) in wins.items():
             if g["id"] == 1:
                 c = np.mean(g["corners"], axis=0); tt.append((r["host_ts_ns"] - t0) / 1e9); off.append(np.hypot(c[0] - 960, c[1] - 600))
     a2.plot(tt, off, color=cols[lab], lw=1.2)
-a1.set_ylabel("camera x (cm)"); a1.set_title("Camera sweep and tag position in the image", fontsize=9, loc="left", pad=16); a1.legend(loc="lower left", fontsize=7, ncol=3, bbox_to_anchor=(0, 1.0))
+for lab, y in (("static", 85), ("scripted lateral", 380), ("active, 12 cm", 25)):
+    a2.annotate(lab, (60, y), xytext=(4, 0), textcoords="offset points", color=C["text"], fontsize=8, va="center", annotation_clip=False)
+a1.set_ylabel("camera displacement\nalong the sweep (cm)"); a1.set_title("Camera sweep and tag position in the image", fontsize=9, loc="left")
 a2.set_ylabel("tag offset from\nimage centre (px)"); a2.set_xlabel("time (s)"); a2.set_xlim(0, 60)
 save(fig, "fig_paths")
 
@@ -109,8 +116,8 @@ fig, ax = plt.subplots(figsize=(3.6, 2.6))
 for y, lab, col, m in ((total, "total", C["blue"], "o"), (trans, "transverse", C["orange"], "s"), (along, "along the axis", C["aqua"], "^")):
     ax.plot(rng * 100, y, color=col, lw=1.4, marker=m, ms=5, mec="white", mew=0.8, label=lab)
     ax.annotate(lab, (rng[-1] * 100, y[-1]), xytext=(5, 0), textcoords="offset points", fontsize=8, va="center", annotation_clip=False)
-ax.set_xlabel("range (cm)"); ax.set_ylabel("estimate $-$ probe (mm)"); ax.set_xlim(42, 80); ax.set_ylim(0, 65)
-ax.set_title("Systematic offset vs range", fontsize=9, loc="left"); ax.legend(loc="upper left", fontsize=7)
+ax.set_xlabel("range (cm)"); ax.set_ylabel("estimate $-$ probe (mm)"); ax.set_xlim(44, 72); ax.set_ylim(0, 65)
+ax.set_title("Systematic offset vs range", fontsize=9, loc="left")
 save(fig, "fig_offset")
 print("figures written to", OUT)
 

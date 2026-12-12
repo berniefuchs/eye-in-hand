@@ -186,12 +186,12 @@ All bench data was recorded on 1 December 2026 with the YAM arm, the ZED~X~Nano 
 The camera-to-flange transform was identified from 22 wrist poses with the tag in view (the Park--Martin solution of $AX=XB$ on the 11 stationary frames), with a tag-position residual of $3.4\,\mathrm{mm}$ median and $9.9\,\mathrm{mm}$ maximum across the views. Ground truth was obtained by probing: the arm floats, the closed fingertips are placed on the tag centre by hand and the position of the model's tool centre is read from the joint encoders. Two probes of the same placement agreed to $1\,\mathrm{mm}$, a third to $6\,\mathrm{mm}$.
 
 \paragraph{Conditions.}
-Four $60\,\mathrm{s}$ conditions were run from one hand-placed pose, Fig.~\ref{fig:paths}: \emph{static} (hold), \emph{scripted lateral} (base joint $\pm0.4\,\mathrm{rad}$ at $0.2\,\mathrm{Hz}$, about $8\,\mathrm{cm}$ of camera travel each way, the tag crossing most of the image), \emph{radial} (an optical-axis step of $8\,\mathrm{cm}$ from the camera Jacobian, 15 cycles), and \emph{active} (the gaze controller of Sec.~\ref{sec:gaze}, sideways excitation of $12\,\mathrm{cm}$ at $0.2\,\mathrm{Hz}$, joint rates capped at $0.6\,\mathrm{rad/s}$; the tag stayed within $34\,\mathrm{px}$ of the image centre and was seen in $1493$ of $1495$ control ticks). The active run was repeated with $3$ and $6\,\mathrm{cm}$ amplitude. All estimators start $0.27\,\mathrm{m}$ from the truth with the gains used in simulation.
+Four $60\,\mathrm{s}$ conditions were run from one hand-placed pose, Fig.~\ref{fig:paths}: \emph{static} (hold), \emph{scripted lateral} (base joint $\pm0.4\,\mathrm{rad}$ at $0.2\,\mathrm{Hz}$, about $6\,\mathrm{cm}$ of camera travel each way, the tag crossing most of the image), \emph{radial} (an optical-axis step of $8\,\mathrm{cm}$ from the camera Jacobian, 15 cycles), and \emph{active} (the gaze controller of Sec.~\ref{sec:gaze}, sideways excitation of $12\,\mathrm{cm}$ at $0.2\,\mathrm{Hz}$, joint rates capped at $0.6\,\mathrm{rad/s}$; the tag stayed within $34\,\mathrm{px}$ of the image centre and was seen in $1493$ of $1495$ control ticks). The active run was repeated with $3$ and $6\,\mathrm{cm}$ amplitude. All estimators start $0.27\,\mathrm{m}$ from the truth with the gains used in simulation.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=0.8\linewidth]{fig_paths.pdf}
-  \caption{Camera motion and gaze on the bench. Top: lateral camera displacement during the three $60\,\mathrm{s}$ conditions. Bottom: distance of the tag from the image centre. The scripted sweep moves the tag across the image; the active sweep keeps it centred while moving the camera the same amount.}
+  \caption{Camera motion and gaze on the bench. Top: camera displacement along the sweep direction during the three $60\,\mathrm{s}$ conditions. Bottom: distance of the tag from the image centre. The scripted sweep moves the tag across the image; the active sweep keeps it centred while moving the camera the same amount.}
   \label{fig:paths}
 \end{figure}
 
@@ -203,7 +203,7 @@ Without the range, the conditions separate as the theory predicts (Fig.~\ref{fig
 
 \begin{table}[t]
   \centering
-  \caption{Bench results, $60\,\mathrm{s}$ runs, final position error of the least-squares observer. With range: against the probed tag centre. Bearing only: against the with-range estimate of the same placement (the vision chain's own point), so that the calibration offset is excluded, and against the probe; the time after which the error stays below $1\,\mathrm{cm}$ is given where it was reached.}
+  \caption{Bench results, $60\,\mathrm{s}$ runs, final position error of the least-squares observer. With range: against the probed tag centre. Bearing only: against the with-range estimate of the same placement (the vision chain's own point), so that the calibration offset is excluded, and against the probe; the time after which the error stays below $1\,\mathrm{cm}$ is given where it was reached. A dash means the threshold was not reached; n/a that the probe comparison is reported only for the run that converged.}
   \label{tab:bench}
   \begin{tabular}{lccccc}
     \toprule
@@ -212,10 +212,10 @@ Without the range, the conditions separate as the theory predicts (Fig.~\ref{fig
     \midrule
     static            & none                      & $27\,\mathrm{mm}$ & $120\,\mathrm{mm}$ & $130\,\mathrm{mm}$ & -- \\
     radial            & $8\,\mathrm{cm}$ along the axis & $28\,\mathrm{mm}$ & $71\,\mathrm{mm}$ & $65\,\mathrm{mm}$ & -- \\
-    scripted lateral  & $\pm 8\,\mathrm{cm}$ sideways   & $26\,\mathrm{mm}$ & $82\,\mathrm{mm}$ & $94\,\mathrm{mm}$ & -- \\
-    active, $3\,\mathrm{cm}$  & gaze + $3\,\mathrm{cm}$   & $26\,\mathrm{mm}$ & $38\,\mathrm{mm}$ & -- & -- \\
-    active, $6\,\mathrm{cm}$  & gaze + $6\,\mathrm{cm}$   & $26\,\mathrm{mm}$ & $22\,\mathrm{mm}$ & -- & -- \\
-    active, $12\,\mathrm{cm}$ & gaze + $12\,\mathrm{cm}$  & $25\,\mathrm{mm}$ & $6\,\mathrm{mm}$ & $23\,\mathrm{mm}$ & $46\,\mathrm{s}$ \\
+    scripted lateral  & $\pm 6\,\mathrm{cm}$ sideways   & $26\,\mathrm{mm}$ & $82\,\mathrm{mm}$ & $94\,\mathrm{mm}$ & -- \\
+    active, $3\,\mathrm{cm}$  & gaze + $3\,\mathrm{cm}$   & $26\,\mathrm{mm}$ & $38\,\mathrm{mm}$ & n/a & -- \\
+    active, $6\,\mathrm{cm}$  & gaze + $6\,\mathrm{cm}$   & $26\,\mathrm{mm}$ & $22\,\mathrm{mm}$ & n/a & -- \\
+    \bfseries\boldmath active, $12\,\mathrm{cm}$ & \bfseries\boldmath gaze + $12\,\mathrm{cm}$ & \bfseries\boldmath $25\,\mathrm{mm}$ & \bfseries\boldmath $6\,\mathrm{mm}$ & \bfseries\boldmath $23\,\mathrm{mm}$ & \bfseries\boldmath $46\,\mathrm{s}$ \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -233,7 +233,7 @@ Fig.~\ref{fig:excitation} shows the active run at three sweep amplitudes. Doubli
 \begin{figure}[t]
   \centering
   \includegraphics[width=0.8\linewidth]{fig_excitation.pdf}
-  \caption{Active condition at $3$, $6$ and $12\,\mathrm{cm}$ sweep amplitude ($0.2\,\mathrm{Hz}$), bearing only, least-squares observer. The dot marks where the error stays below $1\,\mathrm{cm}$; the $3$ and $6\,\mathrm{cm}$ runs did not reach it within $60\,\mathrm{s}$.}
+  \caption{Active condition at $3$, $6$ and $12\,\mathrm{cm}$ sweep amplitude ($0.2\,\mathrm{Hz}$), bearing only, least-squares observer. Only the $12\,\mathrm{cm}$ run reaches the $1\,\mathrm{cm}$ threshold (dotted line) within $60\,\mathrm{s}$, after $46\,\mathrm{s}$.}
   \label{fig:excitation}
 \end{figure}
 
