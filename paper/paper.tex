@@ -97,8 +97,7 @@ Every bearing splits space into the direction it points and the plane it does no
 \begin{equation}
   \Ppar = \vb\,\vb^{\mathsf T}
   \qquad\text{and}\qquad
-  \Pb = \bm I-\vb\,\vb^{\mathsf T},
-  \qquad \Ppar+\Pb=\bm I :
+  \Pb = \bm I-\vb\,\vb^{\mathsf T} :
   \label{eq:projectors}
 \end{equation}
 $\Ppar$ keeps only the component of a vector along the line of sight, $\Pb$ only the component across it, and both are symmetric and idempotent ($\Pb^2=\Pb$). In these terms one image says two things about the true position. The target lies on the measured ray, so the part of $\vp-\vc_k$ across the ray vanishes, $\Pb_k(\vp-\vc_k)=\bm 0$; and if a range $r_k$ is measured, the part along the ray has that length, $\vb_k^{\mathsf T}(\vp-\vc_k)=r_k$.
@@ -109,7 +108,7 @@ The observer is derived from these two statements as gradient descent on their s
             + \tfrac{k_r}{2}\,\big(\vb^{\mathsf T}(\vphat-\vc)-r\big)^2 ,
   \label{eq:cost}
 \end{equation}
-the weighted squared distance of the estimate from the ray and from the measured point on it. Differentiating with respect to $\vphat$ (using $\Pb^{\mathsf T}\Pb=\Pb$ and $\vb\,(\vb^{\mathsf T}\vd-r)=\Ppar\vd-r\vb$ for $\vd=\vphat-\vc$) and descending along the negative gradient gives
+the weighted squared distance of the estimate from the ray and from the measured point on it. Differentiating with respect to $\vphat$ and descending along the negative gradient gives
 \begin{equation}
   \dot{\vphat} = -\nabla_{\vphat} J
    = -k_t\,\Pb\,(\vphat-\vc) - k_r\,\Ppar(\vphat-\vc-r\vb).
@@ -122,7 +121,7 @@ The first term pulls the estimate perpendicularly onto the current ray at rate $
   \dot V = -k_t\|\Pb\ve\|^2 - k_r(\vb^{\mathsf T}\ve)^2 \le 0 .
   \label{eq:lyap}
 \end{equation}
-With a range ($k_r>0$) the matrix $k_t\Pb+k_r\Ppar$ has eigenvalues $\{k_t,k_t,k_r\}$ whatever the bearing, so $\dot V\le-2\min(k_t,k_r)V$ and the error converges exponentially from any initial estimate, whether the camera moves or not. Bearing only ($k_r=0$), $\dot V=-k_t\|\Pb(t)\ve\|^2$: the component of the error along the current line of sight is invisible, and $V$ stops decreasing as soon as $\ve$ is aligned with $\vb$. Convergence then requires the bearings to rotate so that the averaged projector is positive definite,
+With a range ($k_r>0$) the matrix $k_t\Pb+k_r\Ppar$ has eigenvalues $\{k_t,k_t,k_r\}$ whatever the bearing, so $\dot V\le-2\min(k_t,k_r)V$ and the error converges exponentially from any initial estimate, whether the camera moves or not. Bearing only ($k_r=0$), $\dot V=-k_t\|\Pb(t)\ve\|^2$: the component of the error along the current line of sight is invisible, and $V$ stops decreasing as soon as $\ve$ is aligned with $\vb$. Convergence then requires the bearings to rotate so that the averaged projector is uniformly positive definite, i.e.\ bounded below by the same $\alpha>0$ for every window,
 \begin{equation}
   \frac1T\int_t^{t+T}\Pb(\tau)\,d\tau \;\succeq\; \alpha\,\bm I ,
   \label{eq:pe}
