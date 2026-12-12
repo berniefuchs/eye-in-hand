@@ -331,4 +331,20 @@ N_1 = np.eye(N_ARM) - Jg_pinv @ J_g                           # its null-space p
 qdot = qdot_1 + damped_pinv(Jv @ N_1, g.damping) @ (v_des - Jv @ qdot_1)
 \end{lstlisting}
 
+% =============================================================================
+\clearpage
+\section*{Statement on the use of AI tools}
+\addcontentsline{toc}{section}{Statement on the use of AI tools}
+
+This project was developed with Claude Code, Anthropic's agentic coding assistant (Claude Fable 5). It wrote code under my direction, explained theory when I asked, and edited the LaTeX of this paper on my instructions. The division of labour:
+
+\begin{itemize}[leftmargin=1.4em, itemsep=0.4em]
+  \item \textbf{My own work.} The project idea and its connection to the course material; the hardware setup (arm, wrist camera, Jetson) including the 3D-printed camera mount I designed; the choice of estimators and of the four motion conditions; the experimental design, including the ground-truth probing and the amplitude sweep; and the software architecture, in particular the single supervisor process that owns the arm, its safety layer, and the rule that camera and estimator code can never command the arm. I operated the hardware: every arm motion happened with me at the bench, and I ran the calibration, the probing and all recording sessions. I verified every number and figure in this paper against the recorded data.
+  \item \textbf{Code written by the AI with little supervision} (I specified the goal and checked behaviour and outputs): the USB--CAN driver setup, the camera stream (ZED SDK) and its logging, the marker detection (OpenCV / pupil-apriltags), the session-log loading and evaluation scripts, the simulation stack (synthetic and rendered MuJoCo camera), the unit tests and the figure scripts.
+  \item \textbf{Code written by the AI under close supervision} (I dictated the method and reviewed the implementation against the theory): the two observers and the EKF (the estimation laws of Sec.~\ref{sec:observer}), the gaze controller and the task-priority resolution (Sec.~\ref{sec:gaze}), the safety filter of the arm supervisor, and the hand-eye calibration.
+  \item \textbf{This paper} was written interactively: I decided the structure and the content section by section and dictated the revisions; the AI edited the LaTeX, generated the figures from the logged data, and checked the consistency between text and data.
+\end{itemize}
+
+No experiment ran autonomously, and no result was accepted without my verification.
+
 \end{document}
