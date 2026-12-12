@@ -342,9 +342,10 @@ This project was developed with Claude Code, Anthropic's agentic coding assistan
   \item \textbf{My own work.} The project idea and its connection to the course material; the hardware setup (arm, wrist camera, Jetson) including the 3D-printed camera mount I designed; the choice of estimators and of the four motion conditions; the experimental design, including the ground-truth probing and the amplitude sweep; and the software architecture, in particular the single supervisor process that owns the arm, its safety layer, and the rule that camera and estimator code can never command the arm. I operated the hardware: every arm motion happened with me at the bench, and I ran the calibration, the probing and all recording sessions. I verified every number and figure in this paper against the recorded data.
   \item \textbf{Code written by the AI with little supervision} (I specified the goal and checked behaviour and outputs): the USB--CAN driver setup, the camera stream (ZED SDK) and its logging, the marker detection (OpenCV / pupil-apriltags), the session-log loading and evaluation scripts, the simulation stack (synthetic and rendered MuJoCo camera), the unit tests and the figure scripts.
   \item \textbf{Code written by the AI under close supervision} (I dictated the method and reviewed the implementation against the theory): the two observers and the EKF (the estimation laws of Sec.~\ref{sec:observer}), the gaze controller and the task-priority resolution (Sec.~\ref{sec:gaze}), the safety filter of the arm supervisor, and the hand-eye calibration.
-  \item \textbf{This paper} was written interactively: I decided the structure and the content section by section and dictated the revisions; the AI edited the LaTeX, generated the figures from the logged data, and checked the consistency between text and data.
+  \item \textbf{This paper.} The layout and the content of every section were decided by me: I dictated the arguments, the numbers and the revisions section by section; the AI turned them into LaTeX, generated the figures from the logged data, and reviewed the text interactively with me.
 \end{itemize}
 
+\medskip
 No experiment ran autonomously, and no result was accepted without my verification.
 
 \end{document}
