@@ -16,8 +16,8 @@
 \setlist{nosep}
 
 % ---- shorthands used throughout the text
-\newcommand{\vp}{\bm{p}}            % target position (base frame)
-\newcommand{\vphat}{\hat{\bm{p}}}   % its estimate
+\newcommand{\vp}{\bm{x}}            % target position (base frame); x as in Tan, Lohmiller and Slotine
+\newcommand{\vphat}{\hat{\bm{x}}}   % its estimate
 \newcommand{\vc}{\bm{c}}            % camera position
 \newcommand{\vb}{\bm{b}}            % unit line of sight
 \newcommand{\ve}{\bm{e}}            % estimation error
@@ -114,7 +114,7 @@ the weighted squared distance of the estimate from the ray and from the measured
    = -k_t\,\Pb\,(\vphat-\vc) - k_r\,\Ppar(\vphat-\vc-r\vb).
   \label{eq:observer}
 \end{equation}
-The first term pulls the estimate perpendicularly onto the current ray at rate $k_t$; the second slides it along the ray towards the measured range at rate $k_r$; with no range measurement, $k_r=0$ and the second term is simply absent. Nothing in \eqref{eq:observer} is a Jacobian evaluated at the estimate: the measurement enters only through $\vb$ and the two projectors, which is what makes the observer non-linearizing and the following argument global. Rewriting the nonlinear bearing measurement as exact linear constraints on the position --- the virtual measurements $\Pb(\vp-\vc)=\bm 0$ and $\vb^{\mathsf T}(\vp-\vc)=r$ --- is the construction that underlies linearization-free SLAM [Tan, Lohmiller and Slotine, \emph{Simultaneous Localization and Mapping Without Linearization}, arXiv:1512.08829, 2016]; the present observer is its single-landmark case with the landmark fixed and the camera pose known from the kinematics. With the error $\ve=\vphat-\vp$ and noise-free measurements the two identities above give
+The first term pulls the estimate perpendicularly onto the current ray at rate $k_t$; the second slides it along the ray towards the measured range at rate $k_r$; with no range measurement, $k_r=0$ and the second term is simply absent. Nothing in \eqref{eq:observer} is a Jacobian evaluated at the estimate: the measurement enters only through $\vb$ and the two projectors, which is what makes the observer non-linearizing and the following argument global. Rewriting the nonlinear bearing measurement as exact linear constraints on the position --- the virtual measurements $\Pb(\vp-\vc)=\bm 0$ and $\vb^{\mathsf T}(\vp-\vc)=r$ --- is the construction that underlies linearization-free SLAM [Tan, Lohmiller and Slotine, \emph{Simultaneous Localization and Mapping Without Linearization}, arXiv:1512.08829, 2016]; the present observer is its single-landmark case with the landmark fixed and the camera pose known from the kinematics. In that paper's notation $\vb=\bm h^{*\mathsf T}$ and $\Pb=\bm h^{\mathsf T}\bm h$, so the two identities above are exactly its virtual measurements $\bm h\vp=\bm 0$ and $\bm h^{*}\vp=r$ written in the camera-centred frame. With the error $\ve=\vphat-\vp$ and noise-free measurements the two identities above give
 \begin{equation}
   \dot{\ve} = -\big(k_t\Pb + k_r\Ppar\big)\ve,\qquad
   V=\tfrac12\|\ve\|^2,\qquad
@@ -128,13 +128,13 @@ With a range ($k_r>0$) the matrix $k_t\Pb+k_r\Ppar$ has eigenvalues $\{k_t,k_t,k
 \end{equation}
 the persistency-of-excitation condition. It holds exactly when the camera moves across the line of sight, which is what the scripted and active sweeps provide and the static and radial conditions do not. Between images the bearing is constant, so \eqref{eq:observer} decouples along and across $\vb$ and is integrated exactly over the frame interval, with the factors $1-e^{-k_t\Delta t}$ and $1-e^{-k_r\Delta t}$ in place of $k_t\Delta t$ and $k_r\Delta t$.
 
-Equation \eqref{eq:observer} is the gradient estimator of adaptive control: every update moves the estimate onto the current ray at a fixed rate, and the error along the ray only shrinks as fast as the ray rotates. The least-squares form keeps the same residuals but weights them by the inverse of the information gathered so far (least-squares estimation with bounded-gain forgetting),
+Equation \eqref{eq:observer} is the gradient estimator of adaptive control: every update moves the estimate onto the current ray at a fixed rate, and the error along the ray only shrinks as fast as the ray rotates. The least-squares form keeps the same residuals but weights them by the inverse of the information gathered so far (least-squares estimation with bounded-gain forgetting; $\bm M$ is the information matrix, the inverse $\bm P=\bm M^{-1}$ of a Kalman covariance, and the contraction metric of the cited analysis),
 \begin{equation}
-  \dot{\bm\Omega} = -\lambda\,\bm\Omega + \Pb + w_r\,\Ppar,\qquad
-  \dot{\vphat} = -\bm\Omega^{-1}\big[\Pb(\vphat-\vc) + w_r\,\Ppar(\vphat-\vc-r\vb)\big],
+  \dot{\bm M} = -\lambda\,\bm M + \Pb + w_r\,\Ppar,\qquad
+  \dot{\vphat} = -\bm M^{-1}\big[\Pb(\vphat-\vc) + w_r\,\Ppar(\vphat-\vc-r\vb)\big],
   \label{eq:ls}
 \end{equation}
-with bounded-gain forgetting $\lambda=\lambda_0(1-\|\bm\Omega\|/k_0)$. With $V=\ve^{\mathsf T}\bm\Omega\ve$ the error dynamics give $\dot V=-\lambda V-\ve^{\mathsf T}(\Pb+w_r\Ppar)\ve\le0$, so the error stays bounded for any initial estimate and converges exponentially under the same condition \eqref{eq:pe}. The difference is the gain: in a direction where little information has accumulated, $\bm\Omega$ is small and the first parallax that appears is used at once instead of leaking in at the rate $k_t$. The forgetting keeps $\bm\Omega$ from growing without bound, so the estimator would still follow a target that moves, and from collapsing. The gains used throughout are $k_t=2\,\mathrm{s^{-1}}$, $k_r=1\,\mathrm{s^{-1}}$, $\bm\Omega(0)=0.05\,\bm I$, $w_r=0.3$, $\lambda_0=0.1\,\mathrm{s^{-1}}$ and $k_0=400$.
+with bounded-gain forgetting $\lambda=\lambda_0(1-\|\bm M\|/k_0)$. With $V=\ve^{\mathsf T}\bm M\ve$ the error dynamics give $\dot V=-\lambda V-\ve^{\mathsf T}(\Pb+w_r\Ppar)\ve\le0$, so the error stays bounded for any initial estimate and converges exponentially under the same condition \eqref{eq:pe}. The difference is the gain: in a direction where little information has accumulated, $\bm M$ is small and the first parallax that appears is used at once instead of leaking in at the rate $k_t$. The forgetting keeps $\bm M$ from growing without bound, so the estimator would still follow a target that moves, and from collapsing. The gains used throughout are $k_t=2\,\mathrm{s^{-1}}$, $k_r=1\,\mathrm{s^{-1}}$, $\bm M(0)=0.05\,\bm I$, $w_r=0.3$, $\lambda_0=0.1\,\mathrm{s^{-1}}$ and $k_0=400$.
 
 The baseline is an extended Kalman filter on the state $\vp$ with a static process model and small process noise, the measurement $h(\vp)=[\,f_x X/Z+c_x,\; f_y Y/Z+c_y,\; \|\vp-\vc\|\,]$ with $[X,Y,Z]^{\mathsf T}=\bm R^{\mathsf T}(\vp-\vc)$, and its Jacobian evaluated at the current estimate; this is exactly the linearization the observer avoids. Its noise parameters are set to the pixel noise and the range model of Sec.~\ref{sec:model}, and its consistency is checked with the normalized estimation error squared (NEES).
 
