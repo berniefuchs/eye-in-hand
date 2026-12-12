@@ -269,6 +269,7 @@ The simulation has no tracking dynamics: the simulated arm follows the commanded
 \paragraph{Conclusion.}
 A non-linearizing line-of-sight observer with a least-squares gain localizes a fixed marker from a moving wrist camera with a global convergence guarantee, exponentially with a range measurement and under persistency of excitation without one. The excitation is a property of the camera motion, and the project measured it: on the real arm the error decays in proportion to the sweep amplitude over the range, motion along the line of sight gives nothing, and a gaze-constrained active sweep is the only motion that let a bearing-only estimate reach the accuracy of the range-aided one. What limits the absolute accuracy is calibration, and the active motion is also the one least sensitive to it.
 
+\clearpage   % flush the remaining figures into the numbered body before the appendix
 % =============================================================================
 \appendix
 \pagenumbering{gobble}   % appendix pages, like the title page and contents, do not count towards the page limit
